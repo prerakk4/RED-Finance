@@ -33,8 +33,8 @@ interface FinanceContextValue {
 
 const FinanceContext = createContext<FinanceContextValue | null>(null);
 
-const WATCHLISTS_KEY = 'red_finance_watchlists_v1';
-const ACTIVE_WATCHLIST_KEY = 'red_finance_active_wl_v1';
+const WATCHLISTS_KEY = 'red_finance_watchlists_v2';
+const ACTIVE_WATCHLIST_KEY = 'red_finance_active_wl_v2';
 const PORTFOLIO_KEY = 'red_finance_portfolio_v1';
 const MODE_KEY = 'agy_finance_datamode_v1';
 const THEME_KEY = 'agy_finance_theme_v1';

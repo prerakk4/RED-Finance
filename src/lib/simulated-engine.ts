@@ -277,9 +277,9 @@ const HEADLINES: Array<{
     hoursAgo: 3,
   },
   {
-    title: 'Tata Motors & Zomato see brisk NSE volumes amid EV rollout and quick-commerce scale-up',
+    title: 'Tata Motors PV & Eternal see brisk NSE volumes amid EV rollout and quick-commerce scale-up',
     publisher: 'CNBC-TV18',
-    symbols: ['TATAMOTORS.NS', 'ZOMATO.NS', 'MARUTI.NS'],
+    symbols: ['TMPV.NS', 'TMCV.NS', 'ETERNAL.NS', 'MARUTI.NS'],
     sentiment: 'positive',
     summary:
       'Auto and new-age consumer tech stocks remained among the most actively traded names as investors tracked festive order trends.',

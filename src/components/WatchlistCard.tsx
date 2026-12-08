@@ -155,6 +155,14 @@ export function WatchlistCard({ quotesBySymbol, onRefreshNeeded }: WatchlistCard
                     <span className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-blue)]">
                       {sym.replace('.NS', '')}
                     </span>
+                    {q?.source === 'simulated' && (
+                      <span
+                        title="Simulated fallback price (upstream ticker unavailable)"
+                        className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold uppercase text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                      >
+                        SIM
+                      </span>
+                    )}
                     {q && (
                       <span className="truncate text-xs text-[var(--text-secondary)]">
                         {q.name}

@@ -95,6 +95,11 @@ export function MoversSection({ mostActive, gainers, losers }: MoversSectionProp
                   <div className="text-xs text-[var(--text-secondary)]">
                     {q.exchange} · Vol {formatCompactNumber(q.volume)}
                     {q.marketCap ? ` · Cap ${formatCompactNumber(q.marketCap, q.currency)}` : ''}
+                    {q.source === 'simulated' && (
+                      <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.2 text-[9px] font-bold uppercase text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                        SIM
+                      </span>
+                    )}
                   </div>
                 </div>
               </Link>

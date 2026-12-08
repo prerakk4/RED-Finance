@@ -26,8 +26,8 @@ const QUICK_SPOTLIGHT = [
   { symbol: 'TCS.NS', label: 'TCS' },
   { symbol: 'HDFCBANK.NS', label: 'HDFCBANK' },
   { symbol: 'INFY.NS', label: 'INFY' },
-  { symbol: 'TATAMOTORS.NS', label: 'TATAMOTORS' },
-  { symbol: 'ZOMATO.NS', label: 'ZOMATO' },
+  { symbol: 'TMPV.NS', label: 'TMPV' },
+  { symbol: 'ETERNAL.NS', label: 'ETERNAL' },
 ];
 
 interface DashboardClientProps {

@@ -22,8 +22,8 @@ interface CacheEntry<T> {
 }
 
 const CACHE = new Map<string, CacheEntry<unknown>>();
-const QUOTE_TTL_MS = 15_000;
-const CHART_TTL_MS = 30_000;
+const QUOTE_TTL_MS = 8_000;
+const CHART_TTL_MS = 20_000;
 
 function getCached<T>(key: string): T | null {
   const entry = CACHE.get(key);
@@ -212,12 +212,15 @@ async function fetchYahooChart(
       });
     }
 
+    const firstOpen = ohlc?.open?.find((v): v is number => v !== null && v !== undefined && Number.isFinite(v));
+
     const quotePatch: Partial<QuoteSummary> = {
       name: meta.longName || meta.shortName,
       exchange: meta.exchangeName,
       currency: meta.currency,
       price: Number(price.toFixed(decimals)),
       previousClose: Number(prevClose.toFixed(decimals)),
+      open: firstOpen !== undefined ? Number(firstOpen.toFixed(decimals)) : undefined,
       change,
       changePercent,
       dayHigh: meta.regularMarketDayHigh ? Number(meta.regularMarketDayHigh.toFixed(decimals)) : undefined,
@@ -381,9 +384,9 @@ export async function getMarketOverview(preferLive = true): Promise<MarketOvervi
     'HDFCBANK.NS',
     'INFY.NS',
     'ICICIBANK.NS',
-    'TATAMOTORS.NS',
+    'TMPV.NS',
     'SBIN.NS',
-    'ZOMATO.NS',
+    'ETERNAL.NS',
   ];
   const allQuotesMap = new Map([...indexQuotes, ...stockQuotes].map((q) => [q.symbol, q]));
   const featuredQuotes = featuredSymbols
