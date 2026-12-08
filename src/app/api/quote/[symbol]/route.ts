@@ -15,8 +15,13 @@ export async function GET(
   const { searchParams } = new URL(request.url);
   const rawTf = (searchParams.get('timeframe') ?? '1D').toUpperCase() as Timeframe;
   const timeframe: Timeframe = VALID_TIMEFRAMES.has(rawTf) ? rawTf : '1D';
-  const preferLive = searchParams.get('mode') !== 'simulated';
 
-  const detail = await getStockDetail(decodedSymbol, timeframe, preferLive);
+  const detail = await getStockDetail(decodedSymbol, timeframe);
+  if (!detail) {
+    return NextResponse.json(
+      { error: `Live quote unavailable for ${decodedSymbol}` },
+      { status: 404 }
+    );
+  }
   return NextResponse.json(detail);
 }

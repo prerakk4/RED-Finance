@@ -33,7 +33,6 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
     isInWatchlist,
     toggleWatchlist,
     addHolding,
-    dataMode,
     autoRefresh,
   } = useFinance();
 
@@ -51,7 +50,7 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
       if (showSpinner) setLoadingChart(true);
       try {
         const res = await fetch(
-          `/api/quote/${encodeURIComponent(initialDetail.quote.symbol)}?timeframe=${tf}&mode=${dataMode}`
+          `/api/quote/${encodeURIComponent(initialDetail.quote.symbol)}?timeframe=${tf}`
         );
         if (!res.ok) return;
         const data = (await res.json()) as StockDetailResponse;
@@ -62,14 +61,14 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
         if (showSpinner) setLoadingChart(false);
       }
     },
-    [initialDetail.quote.symbol, dataMode]
+    [initialDetail.quote.symbol]
   );
 
   const fetchWatchlistQuotes = useCallback(async () => {
     if (allWatchlistSymbols.length === 0) return;
     try {
       const res = await fetch(
-        `/api/market?symbols=${encodeURIComponent(allWatchlistSymbols.join(','))}&mode=${dataMode}`
+        `/api/market?symbols=${encodeURIComponent(allWatchlistSymbols.join(','))}`
       );
       if (!res.ok) return;
       const data = (await res.json()) as { quotes: QuoteSummary[] };
@@ -81,15 +80,11 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
     } catch {
       // Ignore
     }
-  }, [allWatchlistSymbols, dataMode]);
+  }, [allWatchlistSymbols]);
 
   useEffect(() => {
     fetchWatchlistQuotes();
   }, [fetchWatchlistQuotes]);
-
-  useEffect(() => {
-    fetchDetail(timeframe, false);
-  }, [dataMode, fetchDetail, timeframe]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -156,7 +151,7 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
         </nav>
 
         <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-          Source: {q.source === 'simulated' ? 'Simulated Fallback' : q.source.replace('live-', '').toUpperCase()} · Market {q.marketState}
+          Source: {q.source.replace('live-', '').toUpperCase()} · Market {q.marketState}
         </span>
       </div>
 

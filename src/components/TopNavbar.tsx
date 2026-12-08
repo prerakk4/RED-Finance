@@ -21,8 +21,7 @@ import { formatPercent, formatPrice } from '@/lib/format';
 export function TopNavbar() {
   const router = useRouter();
   const pathname = usePathname();
-  const { dataMode, setDataMode, autoRefresh, setAutoRefresh, darkMode, toggleDarkMode } =
-    useFinance();
+  const { autoRefresh, setAutoRefresh, darkMode, toggleDarkMode } = useFinance();
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultItem[]>([]);
@@ -156,7 +155,7 @@ export function TopNavbar() {
                 setOpen(true);
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Search Indian & global stocks (e.g. RELIANCE, TCS, NIFTY — Press /)"
+              placeholder="Search all 3,010+ NSE stocks, ETFs & global indices (Press /)"
               aria-label="Search stocks and symbols"
               className="w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] py-2 pl-10 pr-9 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-blue)] focus:bg-[var(--bg-surface)] focus:outline-none focus:ring-2 focus:ring-[#1a73e8]/20 transition-all"
             />
@@ -227,21 +226,15 @@ export function TopNavbar() {
           )}
         </div>
 
-        {/* Right: Data Mode, Auto Refresh, Theme */}
+        {/* Right: Live Indicator, Auto Refresh, Theme */}
         <div className="order-2 md:order-3 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setDataMode(dataMode === 'auto' ? 'simulated' : 'auto')}
-            title="Switch between Auto (Live API + Simulated Fallback) and Simulated-only mode"
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-              dataMode === 'auto'
-                ? 'border-[var(--gain-text)]/30 bg-[var(--gain-bg)] text-[var(--gain-text)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-            }`}
+          <span
+            title="Live market quotes enabled"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--gain-text)]/30 bg-[var(--gain-bg)] px-3 py-1.5 text-xs font-medium text-[var(--gain-text)]"
           >
             <Radio className="h-3.5 w-3.5" />
-            <span>{dataMode === 'auto' ? 'Auto Live' : 'Simulated'}</span>
-          </button>
+            <span>Live</span>
+          </span>
 
           <button
             type="button"

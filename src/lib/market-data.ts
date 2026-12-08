@@ -1,15 +1,11 @@
+import { fetchLiveMarketNews, getMarketState } from './market-helpers';
 import { SEED_ASSETS, SEED_MAP } from './market-universe';
-import {
-  buildSimulatedChart,
-  buildSimulatedNews,
-  buildSimulatedQuote,
-} from './simulated-engine';
+import { NSE_CATALOG, NSE_MAP, resolveNseSymbol } from './nse-catalog';
 import type {
   ChartPoint,
   DataSource,
   MarketIndexItem,
   MarketOverviewResponse,
-  NewsItem,
   QuoteSummary,
   SearchResultItem,
   StockDetailResponse,
@@ -54,15 +50,102 @@ const YAHOO_RANGE_MAP: Record<Timeframe, { range: string; interval: string }> = 
 function formatYahooTimestamp(tsSeconds: number, timeframe: Timeframe): string {
   const date = new Date(tsSeconds * 1000);
   if (timeframe === '1D') {
-    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
   }
   if (timeframe === '5D') {
-    return date.toLocaleDateString('en-US', { weekday: 'short', hour: 'numeric' });
+    return date.toLocaleDateString('en-IN', { weekday: 'short', hour: 'numeric' });
   }
   if (timeframe === '1M' || timeframe === '6M' || timeframe === 'YTD') {
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
   }
-  return date.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+  return date.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+}
+
+function inferAssetDefaults(symbol: string): Omit<
+  QuoteSummary,
+  'price' | 'previousClose' | 'change' | 'changePercent' | 'open' | 'dayHigh' | 'dayLow' | 'yearHigh' | 'yearLow' | 'volume' | 'source' | 'updatedAt'
+> {
+  const seed = SEED_MAP.get(symbol);
+  if (seed) {
+    return {
+      symbol: seed.symbol,
+      name: seed.name,
+      exchange: seed.exchange,
+      currency: seed.currency,
+      assetType: seed.assetType,
+      marketState:
+        seed.assetType === 'crypto' || seed.assetType === 'currency'
+          ? 'OPEN'
+          : getMarketState(seed.symbol),
+      avgVolume: seed.avgVolume,
+      marketCap: seed.marketCap,
+      peRatio: seed.peRatio,
+      eps: seed.eps,
+      dividendYield: seed.dividendYield,
+      beta: seed.beta,
+      sector: seed.sector,
+      industry: seed.industry,
+      ceo: seed.ceo,
+      employees: seed.employees,
+      headquarters: seed.headquarters,
+      founded: seed.founded,
+      website: seed.website,
+      description: seed.description,
+      peers: seed.peers,
+    };
+  }
+
+  const nseEntry = NSE_MAP.get(symbol);
+  if (nseEntry) {
+    return {
+      symbol: nseEntry.s,
+      name: nseEntry.n,
+      exchange: 'NSE',
+      currency: 'INR',
+      assetType: nseEntry.t,
+      marketState: getMarketState(nseEntry.s),
+      avgVolume: 0,
+      marketCap: null,
+      peRatio: null,
+      eps: null,
+      dividendYield: null,
+      beta: null,
+      sector: nseEntry.t === 'etf' ? 'ETF' : 'NSE Equities',
+      industry: nseEntry.t === 'etf' ? 'NSE Listed ETF' : 'NSE Listed Equity',
+      ceo: '—',
+      employees: null,
+      headquarters: 'India',
+      founded: '—',
+      website: 'https://www.nseindia.com',
+      description: `${nseEntry.n} (${nseEntry.s}) is listed on the National Stock Exchange of India (NSE).`,
+      peers: nseEntry.t === 'etf' ? ['NIFTYBEES.NS', 'BANKBEES.NS', 'GOLDBEES.NS', '^NSEI'] : ['RELIANCE.NS', 'TCS.NS', 'HDFCBANK.NS', '^NSEI'],
+    };
+  }
+
+  const isIndian = symbol.endsWith('.NS') || symbol.endsWith('.BO') || symbol.startsWith('^NSE') || symbol.startsWith('^BSE');
+  return {
+    symbol,
+    name: symbol,
+    exchange: symbol.endsWith('.BO') ? 'BSE' : isIndian ? 'NSE' : 'MARKET',
+    currency: isIndian ? 'INR' : 'USD',
+    assetType: symbol.startsWith('^') ? 'index' : symbol.endsWith('=X') ? 'currency' : 'stock',
+    marketState: getMarketState(symbol),
+    avgVolume: 0,
+    marketCap: null,
+    peRatio: null,
+    eps: null,
+    dividendYield: null,
+    beta: null,
+    sector: isIndian ? 'Indian Equities' : 'Equities',
+    industry: 'Listed Security',
+    ceo: '—',
+    employees: null,
+    headquarters: isIndian ? 'India' : '—',
+    founded: '—',
+    website: isIndian ? 'https://www.nseindia.com' : 'https://finance.yahoo.com',
+    description: `Live market quote for ${symbol}.`,
+    peers: isIndian ? ['RELIANCE.NS', 'TCS.NS', 'HDFCBANK.NS', '^NSEI'] : ['AAPL', 'MSFT', 'GOOGL'],
+  };
 }
 
 async function fetchFinnhubQuote(symbol: string): Promise<Partial<QuoteSummary> | null> {
@@ -104,13 +187,12 @@ async function fetchAlphaVantageQuote(symbol: string): Promise<Partial<QuoteSumm
   const apiKey = process.env.ALPHA_VANTAGE_API_KEY?.trim();
   if (!apiKey || symbol.startsWith('^') || symbol.includes('=')) return null;
 
-  // Alpha Vantage uses .BSE for Indian equities rather than .NS
   const avSymbol = symbol.endsWith('.NS') ? symbol.replace(/\.NS$/i, '.BSE') : symbol;
 
   try {
     const res = await fetch(
       `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(avSymbol)}&apikey=${encodeURIComponent(apiKey)}`,
-      { signal: AbortSignal.timeout(2800), cache: 'no-store' }
+      { signal: AbortSignal.timeout(3000), cache: 'no-store' }
     );
     if (!res.ok) return null;
     const json = (await res.json()) as { 'Global Quote'?: Record<string, string> };
@@ -148,7 +230,7 @@ async function fetchYahooChart(
         'User-Agent': 'Mozilla/5.0',
         Accept: 'application/json',
       },
-      signal: AbortSignal.timeout(2200),
+      signal: AbortSignal.timeout(3000),
       cache: 'no-store',
     });
     if (!res.ok) return null;
@@ -213,6 +295,8 @@ async function fetchYahooChart(
     }
 
     const firstOpen = ohlc?.open?.find((v): v is number => v !== null && v !== undefined && Number.isFinite(v));
+    const chartHigh = chart.length > 0 ? Math.max(...chart.map((c) => c.high)) : price;
+    const chartLow = chart.length > 0 ? Math.min(...chart.map((c) => c.low)) : price;
 
     const quotePatch: Partial<QuoteSummary> = {
       name: meta.longName || meta.shortName,
@@ -220,14 +304,14 @@ async function fetchYahooChart(
       currency: meta.currency,
       price: Number(price.toFixed(decimals)),
       previousClose: Number(prevClose.toFixed(decimals)),
-      open: firstOpen !== undefined ? Number(firstOpen.toFixed(decimals)) : undefined,
+      open: Number((firstOpen ?? price).toFixed(decimals)),
       change,
       changePercent,
-      dayHigh: meta.regularMarketDayHigh ? Number(meta.regularMarketDayHigh.toFixed(decimals)) : undefined,
-      dayLow: meta.regularMarketDayLow ? Number(meta.regularMarketDayLow.toFixed(decimals)) : undefined,
-      yearHigh: meta.fiftyTwoWeekHigh ? Number(meta.fiftyTwoWeekHigh.toFixed(decimals)) : undefined,
-      yearLow: meta.fiftyTwoWeekLow ? Number(meta.fiftyTwoWeekLow.toFixed(decimals)) : undefined,
-      volume: meta.regularMarketVolume ?? undefined,
+      dayHigh: Number((meta.regularMarketDayHigh ?? chartHigh).toFixed(decimals)),
+      dayLow: Number((meta.regularMarketDayLow ?? chartLow).toFixed(decimals)),
+      yearHigh: Number((meta.fiftyTwoWeekHigh ?? chartHigh).toFixed(decimals)),
+      yearLow: Number((meta.fiftyTwoWeekLow ?? chartLow).toFixed(decimals)),
+      volume: meta.regularMarketVolume ?? 0,
       source: 'live-yahoo',
     };
 
@@ -237,96 +321,89 @@ async function fetchYahooChart(
   }
 }
 
+function buildLiveQuoteObject(symbol: string, patch: Partial<QuoteSummary>): QuoteSummary {
+  const defaults = inferAssetDefaults(symbol);
+  const price = patch.price ?? 0;
+  const cleaned = Object.fromEntries(
+    Object.entries(patch).filter(([, v]) => v !== undefined)
+  ) as Partial<QuoteSummary>;
+
+  return {
+    ...defaults,
+    price,
+    previousClose: patch.previousClose ?? price,
+    change: patch.change ?? 0,
+    changePercent: patch.changePercent ?? 0,
+    open: patch.open ?? price,
+    dayHigh: patch.dayHigh ?? price,
+    dayLow: patch.dayLow ?? price,
+    yearHigh: patch.yearHigh ?? price,
+    yearLow: patch.yearLow ?? price,
+    volume: patch.volume ?? 0,
+    source: patch.source ?? 'live-yahoo',
+    updatedAt: new Date().toISOString(),
+    ...cleaned,
+  };
+}
+
 export async function getQuote(
   rawSymbol: string,
-  preferLive = true,
   allowAlphaVantage = false
-): Promise<QuoteSummary> {
-  const symbol = rawSymbol.toUpperCase().trim();
-  const cacheKey = `quote:${symbol}:${preferLive ? 'live' : 'sim'}`;
+): Promise<QuoteSummary | null> {
+  const symbol = resolveNseSymbol(rawSymbol);
+  const cacheKey = `quote:${symbol}`;
   const cached = getCached<QuoteSummary>(cacheKey);
   if (cached) return cached;
 
-  const base = buildSimulatedQuote(symbol);
-  if (!preferLive) {
-    return setCached(cacheKey, base, QUOTE_TTL_MS);
-  }
-
-  // Cascade: Finnhub -> Yahoo (supports NSE/BSE & global) -> Alpha Vantage (single-quote fallback) -> Simulated
   const finnhubPatch = await fetchFinnhubQuote(symbol);
   if (finnhubPatch) {
-    return setCached(
-      cacheKey,
-      { ...base, ...finnhubPatch, updatedAt: new Date().toISOString() },
-      QUOTE_TTL_MS
-    );
+    return setCached(cacheKey, buildLiveQuoteObject(symbol, finnhubPatch), QUOTE_TTL_MS);
   }
 
   const yahooRes = await fetchYahooChart(symbol, '1D');
   if (yahooRes) {
-    const cleaned = Object.fromEntries(
-      Object.entries(yahooRes.quotePatch).filter(([, v]) => v !== undefined)
-    ) as Partial<QuoteSummary>;
-    return setCached(
-      cacheKey,
-      { ...base, ...cleaned, updatedAt: new Date().toISOString() },
-      QUOTE_TTL_MS
-    );
+    return setCached(cacheKey, buildLiveQuoteObject(symbol, yahooRes.quotePatch), QUOTE_TTL_MS);
   }
 
   if (allowAlphaVantage) {
     const avPatch = await fetchAlphaVantageQuote(symbol);
     if (avPatch) {
-      return setCached(
-        cacheKey,
-        { ...base, ...avPatch, updatedAt: new Date().toISOString() },
-        QUOTE_TTL_MS
-      );
+      return setCached(cacheKey, buildLiveQuoteObject(symbol, avPatch), QUOTE_TTL_MS);
     }
   }
 
-  return setCached(cacheKey, base, QUOTE_TTL_MS);
+  return null;
 }
 
 export async function getStockDetail(
   rawSymbol: string,
-  timeframe: Timeframe = '1D',
-  preferLive = true
-): Promise<StockDetailResponse> {
-  const symbol = rawSymbol.toUpperCase().trim();
-  const cacheKey = `detail:${symbol}:${timeframe}:${preferLive ? 'live' : 'sim'}`;
+  timeframe: Timeframe = '1D'
+): Promise<StockDetailResponse | null> {
+  const symbol = resolveNseSymbol(rawSymbol);
+  const cacheKey = `detail:${symbol}:${timeframe}`;
   const cached = getCached<StockDetailResponse>(cacheKey);
   if (cached) return cached;
 
-  let quote = await getQuote(symbol, preferLive, true);
-  let chart: ChartPoint[] | null = null;
+  const yahoo = await fetchYahooChart(symbol, timeframe);
+  let quote: QuoteSummary | null = null;
+  let chart: ChartPoint[] = [];
 
-  if (preferLive) {
-    const yahoo = await fetchYahooChart(symbol, timeframe);
-    if (yahoo && yahoo.chart.length >= 2) {
-      chart = yahoo.chart;
-      if (quote.source === 'simulated') {
-        const cleaned = Object.fromEntries(
-          Object.entries(yahoo.quotePatch).filter(([, v]) => v !== undefined)
-        ) as Partial<QuoteSummary>;
-        quote = { ...quote, ...cleaned, updatedAt: new Date().toISOString() };
-      }
-    }
+  if (yahoo) {
+    quote = buildLiveQuoteObject(symbol, yahoo.quotePatch);
+    chart = yahoo.chart;
+  } else {
+    quote = await getQuote(symbol, true);
   }
 
-  if (!chart || chart.length < 2) {
-    chart = buildSimulatedChart(
-      symbol,
-      timeframe,
-      quote.price,
-      quote.previousClose,
-      quote.avgVolume || 20000000
-    );
-  }
+  if (!quote) return null;
 
   const peerSymbols = quote.peers.slice(0, 4);
-  const peers = await Promise.all(peerSymbols.map((p) => getQuote(p, preferLive)));
-  const news: NewsItem[] = buildSimulatedNews(symbol);
+  const [peerResults, news] = await Promise.all([
+    Promise.all(peerSymbols.map((p) => getQuote(p, false))),
+    fetchLiveMarketNews(symbol),
+  ]);
+
+  const peers = peerResults.filter((p): p is QuoteSummary => p !== null);
 
   return setCached(
     cacheKey,
@@ -341,8 +418,8 @@ export async function getStockDetail(
   );
 }
 
-export async function getMarketOverview(preferLive = true): Promise<MarketOverviewResponse> {
-  const cacheKey = `overview:${preferLive ? 'live' : 'sim'}`;
+export async function getMarketOverview(): Promise<MarketOverviewResponse> {
+  const cacheKey = 'overview:live';
   const cached = getCached<MarketOverviewResponse>(cacheKey);
   if (cached) return cached;
 
@@ -351,27 +428,49 @@ export async function getMarketOverview(preferLive = true): Promise<MarketOvervi
     (a) => (a.assetType === 'stock' || a.assetType === 'etf') && a.currency === 'INR'
   );
 
-  const [indexQuotes, stockQuotes] = await Promise.all([
-    Promise.all(indexSeeds.map((s) => getQuote(s.symbol, preferLive))),
-    Promise.all(stockSeeds.map((s) => getQuote(s.symbol, preferLive))),
+  const popularEtfSymbols = [
+    'NIFTYBEES.NS',
+    'JUNIORBEES.NS',
+    'BANKBEES.NS',
+    'GOLDBEES.NS',
+    'SILVERBEES.NS',
+    'ITBEES.NS',
+    'CPSEETF.NS',
+    'LIQUIDBEES.NS',
+  ];
+
+  const [indexResults, stockResults, etfResults, news] = await Promise.all([
+    Promise.all(
+      indexSeeds.map(async (seed) => {
+        const yahoo = await fetchYahooChart(seed.symbol, '1D');
+        if (!yahoo) return null;
+        const quote = buildLiveQuoteObject(seed.symbol, yahoo.quotePatch);
+        const sparkline = yahoo.chart
+          .filter((_, i) => i % Math.max(1, Math.floor(yahoo.chart.length / 18)) === 0)
+          .map((p) => p.close);
+        const item: MarketIndexItem = {
+          symbol: quote.symbol,
+          name: quote.name,
+          shortName: seed.shortName ?? quote.name,
+          region: seed.region ?? 'India',
+          price: quote.price,
+          change: quote.change,
+          changePercent: quote.changePercent,
+          currency: quote.currency,
+          sparkline: sparkline.length >= 2 ? sparkline : [quote.previousClose, quote.price],
+          source: quote.source,
+        };
+        return item;
+      })
+    ),
+    Promise.all(stockSeeds.map((s) => getQuote(s.symbol, false))),
+    Promise.all(popularEtfSymbols.map((sym) => getQuote(sym, false))),
+    fetchLiveMarketNews(),
   ]);
 
-  const indices: MarketIndexItem[] = indexQuotes.map((q, idx) => {
-    const seed = indexSeeds[idx];
-    const pts = buildSimulatedChart(q.symbol, '1D', q.price, q.previousClose, q.avgVolume);
-    return {
-      symbol: q.symbol,
-      name: q.name,
-      shortName: seed.shortName ?? q.name,
-      region: seed.region ?? 'India',
-      price: q.price,
-      change: q.change,
-      changePercent: q.changePercent,
-      currency: q.currency,
-      sparkline: pts.filter((_, i) => i % 4 === 0).map((p) => p.close),
-      source: q.source,
-    };
-  });
+  const indices = indexResults.filter((i): i is MarketIndexItem => i !== null);
+  const stockQuotes = stockResults.filter((q): q is QuoteSummary => q !== null);
+  const etfs = etfResults.filter((q): q is QuoteSummary => q !== null);
 
   const equitiesOnly = stockQuotes.filter((q) => q.assetType === 'stock');
   const mostActive = [...equitiesOnly].sort((a, b) => b.volume - a.volume).slice(0, 6);
@@ -388,14 +487,12 @@ export async function getMarketOverview(preferLive = true): Promise<MarketOvervi
     'SBIN.NS',
     'ETERNAL.NS',
   ];
-  const allQuotesMap = new Map([...indexQuotes, ...stockQuotes].map((q) => [q.symbol, q]));
+  const allQuotesMap = new Map(stockQuotes.map((q) => [q.symbol, q]));
   const featuredQuotes = featuredSymbols
     .map((s) => allQuotesMap.get(s))
     .filter((q): q is QuoteSummary => Boolean(q));
 
-  const liveSource = [...indexQuotes, ...stockQuotes].find((q) => q.source !== 'simulated')?.source;
-  const source: DataSource = liveSource ?? 'simulated';
-
+  const source: DataSource = indices[0]?.source ?? stockQuotes[0]?.source ?? 'live-yahoo';
   const hasLiveApiKey = Boolean(
     process.env.FINNHUB_API_KEY?.trim() || process.env.ALPHA_VANTAGE_API_KEY?.trim()
   );
@@ -407,8 +504,9 @@ export async function getMarketOverview(preferLive = true): Promise<MarketOvervi
       mostActive,
       gainers,
       losers,
+      etfs,
       featuredQuotes,
-      news: buildSimulatedNews(),
+      news,
       source,
       hasLiveApiKey,
       updatedAt: new Date().toISOString(),
@@ -420,46 +518,83 @@ export async function getMarketOverview(preferLive = true): Promise<MarketOvervi
 export async function searchSymbols(query: string): Promise<SearchResultItem[]> {
   const q = query.trim().toLowerCase();
   if (!q) {
-    return SEED_ASSETS.slice(0, 8).map((a) => ({
+    return SEED_ASSETS.slice(0, 10).map((a) => ({
       symbol: a.symbol,
       name: a.name,
       exchange: a.exchange,
       assetType: a.assetType,
-      price: a.basePrice,
-      changePercent: Number((((a.basePrice - a.prevClose) / a.prevClose) * 100).toFixed(2)),
     }));
   }
 
-  const localMatches: SearchResultItem[] = SEED_ASSETS.filter(
-    (a) =>
-      a.symbol.toLowerCase().includes(q) ||
-      a.name.toLowerCase().includes(q) ||
-      (a.shortName?.toLowerCase().includes(q) ?? false) ||
-      a.sector.toLowerCase().includes(q)
-  )
-    .slice(0, 10)
-    .map((a) => ({
-      symbol: a.symbol,
-      name: a.name,
-      exchange: a.exchange,
-      assetType: a.assetType,
-      price: a.basePrice,
-      changePercent: Number((((a.basePrice - a.prevClose) / a.prevClose) * 100).toFixed(2)),
-    }));
+  const scored: Array<{ score: number; item: SearchResultItem }> = [];
+  const seen = new Set<string>();
 
-  // If query looks like a ticker not in SEED_MAP, offer direct lookup option at the end
-  const upper = query.trim().toUpperCase();
-  if (/^[A-Z0-9.\-^=]{1,10}$/.test(upper) && !SEED_MAP.has(upper)) {
-    const existsInLocal = localMatches.some((m) => m.symbol === upper);
-    if (!existsInLocal) {
-      localMatches.push({
-        symbol: upper,
-        name: `Look up "${upper}" quote`,
-        exchange: 'MARKET',
-        assetType: 'stock',
+  // 1. Curated indices, FX, crypto, futures & featured blue chips
+  for (const a of SEED_ASSETS) {
+    const symLower = a.symbol.toLowerCase();
+    const baseSym = symLower.replace(/\.(ns|bo)$/i, '');
+    const nameLower = a.name.toLowerCase();
+    const shortLower = (a.shortName ?? '').toLowerCase();
+
+    let score = 0;
+    if (symLower === q || baseSym === q) score = 1000;
+    else if (baseSym.startsWith(q) || symLower.startsWith(q)) score = 700;
+    else if (nameLower.startsWith(q) || shortLower.startsWith(q)) score = 500;
+    else if (symLower.includes(q) || nameLower.includes(q) || shortLower.includes(q)) score = 300;
+
+    if (score > 0) {
+      seen.add(a.symbol);
+      scored.push({
+        score: score + 20, // Slight boost for featured assets
+        item: {
+          symbol: a.symbol,
+          name: a.name,
+          exchange: a.exchange,
+          assetType: a.assetType,
+        },
       });
     }
   }
 
-  return localMatches;
+  // 2. Complete NSE Equity (2,642) & NSE ETF (368) Master Catalog
+  for (const entry of NSE_CATALOG) {
+    if (seen.has(entry.s)) continue;
+    const symLower = entry.s.toLowerCase();
+    const baseSym = symLower.replace(/\.ns$/, '');
+    const nameLower = entry.n.toLowerCase();
+
+    let score = 0;
+    if (symLower === q || baseSym === q) score = 1000;
+    else if (baseSym.startsWith(q) || symLower.startsWith(q)) score = 700;
+    else if (nameLower.startsWith(q)) score = 500;
+    else if (baseSym.includes(q) || nameLower.includes(q)) score = 250;
+
+    if (score > 0) {
+      seen.add(entry.s);
+      scored.push({
+        score,
+        item: {
+          symbol: entry.s,
+          name: entry.n,
+          exchange: 'NSE',
+          assetType: entry.t,
+        },
+      });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.item.symbol.localeCompare(b.item.symbol));
+  const results = scored.slice(0, 20).map((s) => s.item);
+
+  const resolvedUpper = resolveNseSymbol(query);
+  if (/^[A-Z0-9.\-^=]{1,14}$/.test(resolvedUpper) && !seen.has(resolvedUpper)) {
+    results.push({
+      symbol: resolvedUpper,
+      name: `Look up live quote for "${resolvedUpper}"`,
+      exchange: resolvedUpper.endsWith('.NS') ? 'NSE' : resolvedUpper.endsWith('.BO') ? 'BSE' : 'MARKET',
+      assetType: 'stock',
+    });
+  }
+
+  return results;
 }

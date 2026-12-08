@@ -39,7 +39,7 @@ export function DashboardClient({
   initialOverview,
   initialSpotlight,
 }: DashboardClientProps) {
-  const { allWatchlistSymbols, portfolio, dataMode, autoRefresh, isInWatchlist, toggleWatchlist } =
+  const { allWatchlistSymbols, portfolio, autoRefresh, isInWatchlist, toggleWatchlist } =
     useFinance();
 
   const [overview, setOverview] = useState<MarketOverviewResponse>(initialOverview);
@@ -56,6 +56,7 @@ export function DashboardClient({
       ...overview.mostActive,
       ...overview.gainers,
       ...overview.losers,
+      ...overview.etfs,
     ]) {
       map[q.symbol] = q;
     }
@@ -69,7 +70,7 @@ export function DashboardClient({
     if (list.length === 0) return;
     try {
       const res = await fetch(
-        `/api/market?symbols=${encodeURIComponent(list.join(','))}&mode=${dataMode}`
+        `/api/market?symbols=${encodeURIComponent(list.join(','))}`
       );
       if (!res.ok) return;
       const data = (await res.json()) as { quotes: QuoteSummary[] };
@@ -81,25 +82,25 @@ export function DashboardClient({
     } catch {
       // Ignore transient refresh failure
     }
-  }, [allWatchlistSymbols, portfolio, dataMode]);
+  }, [allWatchlistSymbols, portfolio]);
 
   const fetchOverview = useCallback(async () => {
     try {
-      const res = await fetch(`/api/market?mode=${dataMode}`);
+      const res = await fetch('/api/market');
       if (!res.ok) return;
       const data = (await res.json()) as MarketOverviewResponse;
       setOverview(data);
     } catch {
       // Ignore
     }
-  }, [dataMode]);
+  }, []);
 
   const fetchSpotlight = useCallback(
     async (sym: string, tf: Timeframe, showSpinner = true) => {
       if (showSpinner) setChartLoading(true);
       try {
         const res = await fetch(
-          `/api/quote/${encodeURIComponent(sym)}?timeframe=${tf}&mode=${dataMode}`
+          `/api/quote/${encodeURIComponent(sym)}?timeframe=${tf}`
         );
         if (!res.ok) return;
         const data = (await res.json()) as StockDetailResponse;
@@ -110,19 +111,13 @@ export function DashboardClient({
         if (showSpinner) setChartLoading(false);
       }
     },
-    [dataMode]
+    []
   );
 
   // Sync extra watchlist / portfolio quotes on change
   useEffect(() => {
     fetchExtraSymbols();
   }, [fetchExtraSymbols]);
-
-  // Reload when dataMode changes
-  useEffect(() => {
-    fetchOverview();
-    fetchSpotlight(spotlightSymbol, timeframe, false);
-  }, [dataMode, fetchOverview, fetchSpotlight, spotlightSymbol, timeframe]);
 
   // 10s Live polling when enabled
   useEffect(() => {
@@ -159,18 +154,8 @@ export function DashboardClient({
           <span>
             Market Feed:{' '}
             <strong className="text-[var(--text-primary)]">
-              {overview.source === 'simulated'
-                ? 'Simulated Market Feed (Fallback)'
-                : `Live (${overview.source.replace('live-', '').toUpperCase()})`}
+              Live ({overview.source.replace('live-', '').toUpperCase()})
             </strong>
-            {overview.source === 'simulated' && !overview.hasLiveApiKey && (
-              <span className="hidden sm:inline">
-                {' '}
-                · Add <code className="rounded bg-[var(--bg-subtle)] px-1">FINNHUB_API_KEY</code> or{' '}
-                <code className="rounded bg-[var(--bg-subtle)] px-1">ALPHA_VANTAGE_API_KEY</code> in{' '}
-                <code className="rounded bg-[var(--bg-subtle)] px-1">.env</code> for guaranteed live quotes.
-              </span>
-            )}
           </span>
         </div>
         <div className="tabular-nums">
@@ -306,11 +291,12 @@ export function DashboardClient({
             </div>
           </section>
 
-          {/* Market Trends / Movers */}
+          {/* Market Trends / Movers & ETFs */}
           <MoversSection
             mostActive={overview.mostActive}
             gainers={overview.gainers}
             losers={overview.losers}
+            etfs={overview.etfs}
           />
 
           {/* Financial News */}

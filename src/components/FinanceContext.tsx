@@ -4,8 +4,6 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { DEFAULT_PORTFOLIO, DEFAULT_WATCHLISTS } from '@/lib/market-universe';
 import type { NamedWatchlist, PortfolioHolding } from '@/lib/types';
 
-export type DataMode = 'auto' | 'simulated';
-
 interface FinanceContextValue {
   watchlists: NamedWatchlist[];
   activeWatchlistId: string;
@@ -22,8 +20,6 @@ interface FinanceContextValue {
   portfolio: PortfolioHolding[];
   addHolding: (symbol: string, shares: number, avgCost: number) => void;
   removeHolding: (id: string) => void;
-  dataMode: DataMode;
-  setDataMode: (mode: DataMode) => void;
   autoRefresh: boolean;
   setAutoRefresh: (value: boolean) => void;
   darkMode: boolean;
@@ -36,14 +32,12 @@ const FinanceContext = createContext<FinanceContextValue | null>(null);
 const WATCHLISTS_KEY = 'red_finance_watchlists_v2';
 const ACTIVE_WATCHLIST_KEY = 'red_finance_active_wl_v2';
 const PORTFOLIO_KEY = 'red_finance_portfolio_v1';
-const MODE_KEY = 'agy_finance_datamode_v1';
 const THEME_KEY = 'agy_finance_theme_v1';
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [watchlists, setWatchlists] = useState<NamedWatchlist[]>(DEFAULT_WATCHLISTS);
   const [activeWatchlistId, setActiveWatchlistIdState] = useState<string>(DEFAULT_WATCHLISTS[0].id);
   const [portfolio, setPortfolio] = useState<PortfolioHolding[]>(DEFAULT_PORTFOLIO);
-  const [dataMode, setDataModeState] = useState<DataMode>('auto');
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -67,10 +61,6 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       if (savedPf) {
         const parsed = JSON.parse(savedPf) as PortfolioHolding[];
         if (Array.isArray(parsed)) setPortfolio(parsed);
-      }
-      const savedMode = localStorage.getItem(MODE_KEY);
-      if (savedMode === 'auto' || savedMode === 'simulated') {
-        setDataModeState(savedMode);
       }
       const savedTheme = localStorage.getItem(THEME_KEY);
       if (savedTheme === 'dark') {
@@ -143,15 +133,6 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     },
     [activeWatchlistId]
   );
-
-  const setDataMode = useCallback((mode: DataMode) => {
-    setDataModeState(mode);
-    try {
-      localStorage.setItem(MODE_KEY, mode);
-    } catch {
-      // Ignore
-    }
-  }, []);
 
   const toggleDarkMode = useCallback(() => {
     setDarkMode((prev) => {
@@ -271,8 +252,6 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         portfolio,
         addHolding,
         removeHolding,
-        dataMode,
-        setDataMode,
         autoRefresh,
         setAutoRefresh,
         darkMode,

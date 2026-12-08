@@ -2,7 +2,7 @@ export type Timeframe = '1D' | '5D' | '1M' | '6M' | 'YTD' | '1Y' | '5Y' | 'MAX';
 
 export type MarketRegion = 'India' | 'US' | 'Europe' | 'Asia' | 'Currencies' | 'Crypto' | 'Futures';
 
-export type DataSource = 'live-finnhub' | 'live-alphavantage' | 'live-yahoo' | 'simulated';
+export type DataSource = 'live-finnhub' | 'live-alphavantage' | 'live-yahoo';
 
 export interface ChartPoint {
   timestamp: number;
@@ -83,6 +83,7 @@ export interface MarketOverviewResponse {
   mostActive: QuoteSummary[];
   gainers: QuoteSummary[];
   losers: QuoteSummary[];
+  etfs: QuoteSummary[];
   featuredQuotes: QuoteSummary[];
   news: NewsItem[];
   source: DataSource;

@@ -63,12 +63,26 @@ export function PortfolioCard({ quotesBySymbol, onRefreshNeeded }: PortfolioCard
     };
   }, [portfolio, quotesBySymbol]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const sym = symbol.trim().toUpperCase();
+    let sym = symbol.trim().toUpperCase();
     const sh = Number(shares);
     const cost = Number(avgCost);
     if (!sym || !Number.isFinite(sh) || sh <= 0 || !Number.isFinite(cost) || cost <= 0) return;
+    if (!sym.includes('.') && !sym.startsWith('^') && !sym.includes('=')) {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(sym)}`);
+        if (res.ok) {
+          const data = (await res.json()) as { results?: Array<{ symbol: string }> };
+          const exact = data.results?.find(
+            (r) => r.symbol === sym || r.symbol === `${sym}.NS`
+          );
+          if (exact) sym = exact.symbol;
+        }
+      } catch {
+        // Fallback
+      }
+    }
     addHolding(sym, sh, cost);
     setSymbol('');
     setShares('');

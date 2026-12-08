@@ -12,10 +12,11 @@ A Google Finance–inspired stock market dashboard tailored for the **Indian Sto
 
 ## Features
 - **Indian & Global Market Strip:** NIFTY 50 (`^NSEI`), BSE SENSEX (`^BSESN`), NIFTY Bank (`^NSEBANK`), NIFTY IT (`^CNXIT`), plus US, Europe, Asia, Currencies, Crypto, and Futures tabs.
-- **Interactive Charts & Stock Detail Pages:** Timeframes (`1D`, `5D`, `1M`, `6M`, `YTD`, `1Y`, `5Y`, `MAX`), crosshair hover readout, 52-week range bar, key statistics, company profile, peers, and news.
+- **Complete NSE Stock & ETF Coverage:** Search and track all **3,010+ NSE securities** (`2,642` equities and `368` ETFs, including `GOLDBEES.NS`, `NIFTYBEES.NS`, `BANKBEES.NS`, `HAL.NS`, `JIOFIN.NS`, and more) with a dedicated **NSE ETFs** tab.
+- **Interactive Charts & Stock Detail Pages:** Timeframes (`1D`, `5D`, `1M`, `6M`, `YTD`, `1Y`, `5Y`, `MAX`), crosshair hover readout, 52-week range bar, key statistics, company profile, peers, and live news.
 - **Named Watchlists:** Preloaded with **Abhishek** (all Tata Group stocks), **Shubham** (Top 5 Indian Banks by market cap), and **Prerak** (Top 5 Indian IT stocks), plus custom watchlist creation.
 - **Portfolio Tracker:** Track INR holdings, average cost, day's gain, and unrealized P&L in `localStorage`.
-- **Hybrid Market Data:** Uses live Yahoo Finance data with optional `ALPHA_VANTAGE_API_KEY` / `FINNHUB_API_KEY` support and automatic simulated fallback.
+- **Live Market Data:** Fetches live quotes, intraday/historical charts, and news from Yahoo Finance with optional `ALPHA_VANTAGE_API_KEY` / `FINNHUB_API_KEY` support.
 
 ## Running Locally
 1. Copy `.env.example` to `.env` and optionally add `ALPHA_VANTAGE_API_KEY` or `FINNHUB_API_KEY`.

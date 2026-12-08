@@ -2,25 +2,33 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Flame, Star, TrendingDown, TrendingUp } from 'lucide-react';
+import { Flame, Layers, Star, TrendingDown, TrendingUp } from 'lucide-react';
 import type { QuoteSummary } from '@/lib/types';
 import { formatCompactNumber, formatPrice, formatSignedChange } from '@/lib/format';
 import { PriceBadge } from './PriceBadge';
 import { useFinance } from './FinanceContext';
 
-type MoverTab = 'active' | 'gainers' | 'losers';
+type MoverTab = 'active' | 'gainers' | 'losers' | 'etfs';
 
 interface MoversSectionProps {
   mostActive: QuoteSummary[];
   gainers: QuoteSummary[];
   losers: QuoteSummary[];
+  etfs: QuoteSummary[];
 }
 
-export function MoversSection({ mostActive, gainers, losers }: MoversSectionProps) {
+export function MoversSection({ mostActive, gainers, losers, etfs }: MoversSectionProps) {
   const [tab, setTab] = useState<MoverTab>('active');
   const { isInWatchlist, toggleWatchlist } = useFinance();
 
-  const list = tab === 'active' ? mostActive : tab === 'gainers' ? gainers : losers;
+  const list =
+    tab === 'active'
+      ? mostActive
+      : tab === 'gainers'
+      ? gainers
+      : tab === 'losers'
+      ? losers
+      : etfs;
 
   return (
     <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs">
@@ -28,7 +36,7 @@ export function MoversSection({ mostActive, gainers, losers }: MoversSectionProp
         <div>
           <h2 className="text-lg font-semibold text-[var(--text-primary)]">Market Trends</h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Stocks moving on NSE &amp; BSE today
+            Stocks &amp; ETFs moving on NSE today (3,010+ NSE securities searchable above)
           </p>
         </div>
 
@@ -69,6 +77,18 @@ export function MoversSection({ mostActive, gainers, losers }: MoversSectionProp
             <TrendingDown className="h-3.5 w-3.5" />
             Losers
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('etfs')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              tab === 'etfs'
+                ? 'bg-[var(--bg-surface)] text-[#1a73e8] shadow-xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            NSE ETFs
+          </button>
         </div>
       </div>
 
@@ -95,11 +115,6 @@ export function MoversSection({ mostActive, gainers, losers }: MoversSectionProp
                   <div className="text-xs text-[var(--text-secondary)]">
                     {q.exchange} · Vol {formatCompactNumber(q.volume)}
                     {q.marketCap ? ` · Cap ${formatCompactNumber(q.marketCap, q.currency)}` : ''}
-                    {q.source === 'simulated' && (
-                      <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.2 text-[9px] font-bold uppercase text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
-                        SIM
-                      </span>
-                    )}
                   </div>
                 </div>
               </Link>
