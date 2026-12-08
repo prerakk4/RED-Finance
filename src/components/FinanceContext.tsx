@@ -4,6 +4,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { DEFAULT_PORTFOLIO, DEFAULT_WATCHLISTS } from '@/lib/market-universe';
 import type { NamedWatchlist, PortfolioHolding } from '@/lib/types';
 
+export type StorageBackend = 'loading' | 'supabase' | 'local';
+
 interface FinanceContextValue {
   watchlists: NamedWatchlist[];
   activeWatchlistId: string;
@@ -24,6 +26,7 @@ interface FinanceContextValue {
   setAutoRefresh: (value: boolean) => void;
   darkMode: boolean;
   toggleDarkMode: () => void;
+  storageBackend: StorageBackend;
   hydrated: boolean;
 }
 
@@ -34,15 +37,35 @@ const ACTIVE_WATCHLIST_KEY = 'red_finance_active_wl_v2';
 const PORTFOLIO_KEY = 'red_finance_portfolio_v1';
 const THEME_KEY = 'agy_finance_theme_v1';
 
+function syncWatchlistToServer(watchlist: NamedWatchlist, sortOrder?: number) {
+  fetch('/api/watchlists', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ watchlist, sortOrder }),
+  }).catch(() => {});
+}
+
+function syncHoldingToServer(holding: PortfolioHolding) {
+  fetch('/api/portfolio', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ holding }),
+  }).catch(() => {});
+}
+
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [watchlists, setWatchlists] = useState<NamedWatchlist[]>(DEFAULT_WATCHLISTS);
   const [activeWatchlistId, setActiveWatchlistIdState] = useState<string>(DEFAULT_WATCHLISTS[0].id);
   const [portfolio, setPortfolio] = useState<PortfolioHolding[]>(DEFAULT_PORTFOLIO);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
+  const [storageBackend, setStorageBackend] = useState<StorageBackend>('loading');
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    let active = true;
+
+    // Load local defaults first for instant render
     try {
       const savedWls = localStorage.getItem(WATCHLISTS_KEY);
       if (savedWls) {
@@ -69,9 +92,52 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {
       // Ignore storage errors
-    } finally {
-      setHydrated(true);
     }
+
+    // Hydrate from Supabase if tables exist
+    (async () => {
+      try {
+        const [wlRes, pfRes] = await Promise.all([
+          fetch('/api/watchlists'),
+          fetch('/api/portfolio'),
+        ]);
+        if (!active) return;
+
+        let usedSupabase = false;
+        if (wlRes.ok) {
+          const wlData = (await wlRes.json()) as {
+            backend: 'supabase' | 'uninitialized';
+            watchlists: NamedWatchlist[];
+          };
+          if (wlData.backend === 'supabase' && Array.isArray(wlData.watchlists) && wlData.watchlists.length > 0) {
+            usedSupabase = true;
+            setWatchlists(wlData.watchlists);
+            setActiveWatchlistIdState((prev) =>
+              wlData.watchlists.some((w) => w.id === prev) ? prev : wlData.watchlists[0].id
+            );
+          }
+        }
+        if (pfRes.ok) {
+          const pfData = (await pfRes.json()) as {
+            backend: 'supabase' | 'uninitialized';
+            holdings: PortfolioHolding[];
+          };
+          if (pfData.backend === 'supabase' && Array.isArray(pfData.holdings)) {
+            usedSupabase = true;
+            setPortfolio(pfData.holdings);
+          }
+        }
+        setStorageBackend(usedSupabase ? 'supabase' : 'local');
+      } catch {
+        if (active) setStorageBackend('local');
+      } finally {
+        if (active) setHydrated(true);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -112,13 +178,20 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     return Array.from(set);
   }, [watchlists]);
 
-  const createWatchlist = useCallback((name: string) => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    const id = `wl-${Date.now()}`;
-    setWatchlists((prev) => [...prev, { id, name: trimmed, symbols: [] }]);
-    setActiveWatchlistIdState(id);
-  }, []);
+  const createWatchlist = useCallback(
+    (name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const id = `wl-${Date.now()}`;
+      const newList: NamedWatchlist = { id, name: trimmed, symbols: [] };
+      setWatchlists((prev) => {
+        syncWatchlistToServer(newList, prev.length + 1);
+        return [...prev, newList];
+      });
+      setActiveWatchlistIdState(id);
+    },
+    []
+  );
 
   const deleteWatchlist = useCallback(
     (id: string) => {
@@ -128,6 +201,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         if (activeWatchlistId === id && next[0]) {
           setActiveWatchlistIdState(next[0].id);
         }
+        fetch(`/api/watchlists?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(
+          () => {}
+        );
         return next;
       });
     },
@@ -161,11 +237,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       const upper = symbol.toUpperCase().trim();
       if (!upper) return;
       setWatchlists((prev) =>
-        prev.map((w) =>
-          w.id === activeWatchlist.id && !w.symbols.includes(upper)
-            ? { ...w, symbols: [upper, ...w.symbols] }
-            : w
-        )
+        prev.map((w) => {
+          if (w.id !== activeWatchlist.id || w.symbols.includes(upper)) return w;
+          const updated = { ...w, symbols: [upper, ...w.symbols] };
+          syncWatchlistToServer(updated);
+          return updated;
+        })
       );
     },
     [activeWatchlist.id]
@@ -175,11 +252,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     (symbol: string) => {
       const upper = symbol.toUpperCase().trim();
       setWatchlists((prev) =>
-        prev.map((w) =>
-          w.id === activeWatchlist.id
-            ? { ...w, symbols: w.symbols.filter((s) => s !== upper) }
-            : w
-        )
+        prev.map((w) => {
+          if (w.id !== activeWatchlist.id) return w;
+          const updated = { ...w, symbols: w.symbols.filter((s) => s !== upper) };
+          syncWatchlistToServer(updated);
+          return updated;
+        })
       );
     },
     [activeWatchlist.id]
@@ -192,10 +270,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         prev.map((w) => {
           if (w.id !== activeWatchlist.id) return w;
           const exists = w.symbols.includes(upper);
-          return {
+          const updated = {
             ...w,
             symbols: exists ? w.symbols.filter((s) => s !== upper) : [upper, ...w.symbols],
           };
+          syncWatchlistToServer(updated);
+          return updated;
         })
       );
     },
@@ -211,27 +291,29 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const totalShares = existing.shares + shares;
         const blendedCost =
           (existing.shares * existing.avgCost + shares * avgCost) / totalShares;
-        return prev.map((h) =>
-          h.id === existing.id
-            ? { ...h, shares: Number(totalShares.toFixed(4)), avgCost: Number(blendedCost.toFixed(2)) }
-            : h
-        );
+        const updated: PortfolioHolding = {
+          ...existing,
+          shares: Number(totalShares.toFixed(4)),
+          avgCost: Number(blendedCost.toFixed(2)),
+        };
+        syncHoldingToServer(updated);
+        return prev.map((h) => (h.id === existing.id ? updated : h));
       }
-      return [
-        {
-          id: `lot-${Date.now()}`,
-          symbol: upper,
-          shares,
-          avgCost,
-          addedAt: new Date().toISOString(),
-        },
-        ...prev,
-      ];
+      const created: PortfolioHolding = {
+        id: `lot-${Date.now()}`,
+        symbol: upper,
+        shares,
+        avgCost,
+        addedAt: new Date().toISOString(),
+      };
+      syncHoldingToServer(created);
+      return [created, ...prev];
     });
   }, []);
 
   const removeHolding = useCallback((id: string) => {
     setPortfolio((prev) => prev.filter((h) => h.id !== id));
+    fetch(`/api/portfolio?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
   }, []);
 
   return (
@@ -256,6 +338,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         setAutoRefresh,
         darkMode,
         toggleDarkMode,
+        storageBackend,
         hydrated,
       }}
     >

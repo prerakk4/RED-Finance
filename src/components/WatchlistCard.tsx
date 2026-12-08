@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { FolderPlus, Plus, Star, Trash2, X } from 'lucide-react';
+import { Database, FolderPlus, Plus, Star, Trash2, X } from 'lucide-react';
 import { useFinance } from './FinanceContext';
 import type { QuoteSummary } from '@/lib/types';
 import { formatPrice, formatSignedChange } from '@/lib/format';
@@ -22,6 +22,7 @@ export function WatchlistCard({ quotesBySymbol, onRefreshNeeded }: WatchlistCard
     watchlist,
     addToWatchlist,
     removeFromWatchlist,
+    storageBackend,
   } = useFinance();
 
   const [newTicker, setNewTicker] = useState('');
@@ -65,6 +66,22 @@ export function WatchlistCard({ quotesBySymbol, onRefreshNeeded }: WatchlistCard
         <div className="flex items-center gap-2">
           <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
           <h2 className="text-base font-semibold text-[var(--text-primary)]">Watchlists</h2>
+          {storageBackend === 'supabase' ? (
+            <span
+              title="Synced with Supabase Postgres"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--gain-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--gain-text)]"
+            >
+              <Database className="h-2.5 w-2.5" />
+              Supabase
+            </span>
+          ) : storageBackend === 'local' ? (
+            <span
+              title="Saved locally until supabase/schema.sql is run in Supabase SQL Editor"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]"
+            >
+              Local
+            </span>
+          ) : null}
         </div>
 
         <button

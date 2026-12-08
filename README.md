@@ -19,10 +19,11 @@ A Google Finance–inspired stock market dashboard tailored for the **Indian Sto
 - **Live Market Data:** Fetches live quotes, intraday/historical charts, and news from Yahoo Finance with optional `ALPHA_VANTAGE_API_KEY` / `FINNHUB_API_KEY` support.
 
 ## Running Locally
-1. Copy `.env.example` to `.env` and optionally add `ALPHA_VANTAGE_API_KEY` or `FINNHUB_API_KEY`.
-2. Install dependencies & run:
+1. Copy `.env.example` to `.env` and optionally add `ALPHA_VANTAGE_API_KEY`, `FINNHUB_API_KEY`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`.
+2. *(Optional — Supabase Persistence)* Run [supabase/schema.sql](./supabase/schema.sql) once in your **Supabase Dashboard → SQL Editor** to create and seed the `watchlists` and `portfolio_holdings` tables.
+3. Install dependencies & run:
    ```bash
    npm install
    npm run dev
    ```
-3. Open `http://localhost:3000`.
+4. Open `http://localhost:3000`.
