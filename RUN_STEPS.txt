@@ -1,0 +1,33 @@
+RED Finance - Steps to Start & Open Locally
+=============================================
+
+1. Open Windows PowerShell or Command Prompt (cmd.exe).
+
+2. Navigate to the project folder:
+   cd "C:\Users\90004533\Documents\antigravity\RED Finance"
+
+3. Start the server (pick one option):
+
+   Option A - Production mode (fastest, uses existing build):
+   fnm exec --using=default npm.cmd run start
+
+   Option B - Development mode (auto-reloads when editing code):
+   fnm exec --using=default npm.cmd run dev
+
+   (If port 3000 is already in use, run on another port such as 3001:)
+   fnm exec --using=default npm.cmd run start -- -p 3001
+
+4. Open your browser and go to:
+   http://localhost:3000
+
+5. To stop the server:
+   Press Ctrl + C in the terminal window.
+
+Notes:
+- If you modify source code and want to use Option A (production mode),
+  rebuild first with:
+  fnm exec --using=default npm.cmd run build
+- Optional API keys (ALPHA_VANTAGE_API_KEY, FINNHUB_API_KEY) can be placed
+  in the .env file in this folder. Restart the server after editing .env.
+- Watchlists included by default: Abhishek (Tata stocks), Shubham (Top 5 Banks),
+  and Prerak (Top 5 IT stocks).

@@ -1,0 +1,11 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Next.js & Node
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo

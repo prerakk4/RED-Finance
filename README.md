@@ -1,0 +1,19 @@
+# RED Finance
+
+A Google Finance–inspired stock market dashboard tailored for the **Indian Stock Market (NSE & BSE)** alongside global markets.
+
+## Features
+- **Indian & Global Market Strip:** NIFTY 50 (`^NSEI`), BSE SENSEX (`^BSESN`), NIFTY Bank (`^NSEBANK`), NIFTY IT (`^CNXIT`), plus US, Europe, Asia, Currencies, Crypto, and Futures tabs.
+- **Interactive Charts & Stock Detail Pages:** Timeframes (`1D`, `5D`, `1M`, `6M`, `YTD`, `1Y`, `5Y`, `MAX`), crosshair hover readout, 52-week range bar, key statistics, company profile, peers, and news.
+- **Named Watchlists:** Preloaded with **Abhishek** (all Tata Group stocks), **Shubham** (Top 5 Indian Banks by market cap), and **Prerak** (Top 5 Indian IT stocks), plus custom watchlist creation.
+- **Portfolio Tracker:** Track INR holdings, average cost, day's gain, and unrealized P&L in `localStorage`.
+- **Hybrid Market Data:** Uses live Yahoo Finance data with optional `ALPHA_VANTAGE_API_KEY` / `FINNHUB_API_KEY` support and automatic simulated fallback.
+
+## Running Locally
+1. Copy `.env.example` to `.env` and optionally add `ALPHA_VANTAGE_API_KEY` or `FINNHUB_API_KEY`.
+2. Install dependencies & run:
+   ```bash
+   npm install
+   npm run dev
+   ```
+3. Open `http://localhost:3000`.
