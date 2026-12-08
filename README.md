@@ -2,6 +2,14 @@
 
 A Google Finance–inspired stock market dashboard tailored for the **Indian Stock Market (NSE & BSE)** alongside global markets.
 
+## Screenshots
+
+### Market Dashboard (NIFTY 50, Indices, Market Trends, Named Watchlists & Portfolio Tracker)
+![RED Finance Market Dashboard](./docs/dashboard.png)
+
+### Stock Detail View (Interactive Chart, 52-Week Range, Key Statistics & Peers)
+![RED Finance Stock Detail](./docs/stock-detail.png)
+
 ## Features
 - **Indian & Global Market Strip:** NIFTY 50 (`^NSEI`), BSE SENSEX (`^BSESN`), NIFTY Bank (`^NSEBANK`), NIFTY IT (`^CNXIT`), plus US, Europe, Asia, Currencies, Crypto, and Futures tabs.
 - **Interactive Charts & Stock Detail Pages:** Timeframes (`1D`, `5D`, `1M`, `6M`, `YTD`, `1Y`, `5Y`, `MAX`), crosshair hover readout, 52-week range bar, key statistics, company profile, peers, and news.
