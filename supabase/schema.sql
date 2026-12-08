@@ -1,5 +1,5 @@
 -- RED Finance Supabase Schema
--- Run this once in your Supabase Dashboard -> SQL Editor
+-- Run this in your Supabase Dashboard -> SQL Editor
 
 create table if not exists public.watchlists (
   id text primary key,
@@ -11,7 +11,23 @@ create table if not exists public.watchlists (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists public.portfolio_holdings (
+-- Migrate legacy portfolio_holdings table name -> stock_portfolio_holdings (preserving existing rows)
+do $$
+begin
+  if exists (
+    select 1
+    from information_schema.tables
+    where table_schema = 'public' and table_name = 'portfolio_holdings'
+  ) and not exists (
+    select 1
+    from information_schema.tables
+    where table_schema = 'public' and table_name = 'stock_portfolio_holdings'
+  ) then
+    alter table public.portfolio_holdings rename to stock_portfolio_holdings;
+  end if;
+end $$;
+
+create table if not exists public.stock_portfolio_holdings (
   id text primary key,
   symbol text not null,
   shares numeric not null check (shares > 0),
@@ -19,12 +35,22 @@ create table if not exists public.portfolio_holdings (
   added_at timestamptz not null default now()
 );
 
+create table if not exists public.mf_portfolio_holdings (
+  id text primary key,
+  symbol text not null,
+  units numeric not null check (units > 0),
+  avg_nav numeric not null check (avg_nav > 0),
+  added_at timestamptz not null default now()
+);
+
 -- Keep tables server-managed via Next.js API routes (service role key)
 alter table public.watchlists enable row level security;
-alter table public.portfolio_holdings enable row level security;
+alter table public.stock_portfolio_holdings enable row level security;
+alter table public.mf_portfolio_holdings enable row level security;
 
 grant all on table public.watchlists to service_role;
-grant all on table public.portfolio_holdings to service_role;
+grant all on table public.stock_portfolio_holdings to service_role;
+grant all on table public.mf_portfolio_holdings to service_role;
 
 -- Seed initial named watchlists
 insert into public.watchlists (id, name, description, symbols, sort_order)
@@ -50,13 +76,4 @@ values
     '["TCS.NS","INFY.NS","HCLTECH.NS","WIPRO.NS","TECHM.NS"]'::jsonb,
     3
   )
-on conflict (id) do nothing;
-
--- Seed initial INR portfolio holdings
-insert into public.portfolio_holdings (id, symbol, shares, avg_cost, added_at)
-values
-  ('lot-in-1', 'RELIANCE.NS', 25, 1245.0, '2025-05-14T09:30:00Z'),
-  ('lot-in-2', 'TCS.NS', 10, 4080.0, '2025-07-02T10:15:00Z'),
-  ('lot-in-3', 'HDFCBANK.NS', 30, 1690.5, '2025-08-21T11:20:00Z'),
-  ('lot-in-4', 'INFY.NS', 22, 1740.0, '2025-10-10T14:00:00Z')
 on conflict (id) do nothing;

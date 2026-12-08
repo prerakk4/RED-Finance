@@ -33,6 +33,7 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
     isInWatchlist,
     toggleWatchlist,
     addHolding,
+    addMfHolding,
     autoRefresh,
   } = useFinance();
 
@@ -104,8 +105,20 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
     e.preventDefault();
     const sh = Number(sharesInput);
     const cost = Number(costInput);
-    if (!Number.isFinite(sh) || sh <= 0 || !Number.isFinite(cost) || cost <= 0) return;
-    addHolding(detail.quote.symbol, sh, cost);
+    if (
+      !Number.isFinite(sh) ||
+      sh <= 0 ||
+      (!isMutualFund && !Number.isInteger(sh)) ||
+      !Number.isFinite(cost) ||
+      cost <= 0
+    ) {
+      return;
+    }
+    if (isMutualFund) {
+      addMfHolding(detail.quote.symbol, sh, cost);
+    } else {
+      addHolding(detail.quote.symbol, sh, cost);
+    }
     setShowAddLot(false);
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 2500);
@@ -113,6 +126,7 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
 
   const q = detail.quote;
   const isIndex = q.assetType === 'index';
+  const isMutualFund = q.assetType === 'mutualfund';
   const isGain = q.changePercent >= 0;
   const watched = isInWatchlist(q.symbol);
 
@@ -145,7 +159,7 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
             Markets
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="uppercase">{q.assetType}</span>
+          <span className="uppercase">{isMutualFund ? 'MUTUAL FUND' : q.assetType}</span>
           <ChevronRight className="h-3.5 w-3.5" />
           <span className="font-semibold text-[var(--text-primary)]">{q.symbol}</span>
         </nav>
@@ -232,12 +246,12 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
                   {addedFeedback ? (
                     <>
                       <Check className="h-4 w-4" />
-                      Added to Portfolio
+                      {isMutualFund ? 'Added to MF Portfolio' : 'Added to Stock Portfolio'}
                     </>
                   ) : (
                     <>
                       <Plus className="h-4 w-4" />
-                      Add to Portfolio
+                      {isMutualFund ? 'Add to MF Portfolio' : 'Add to Stock Portfolio'}
                     </>
                   )}
                 </button>
@@ -251,12 +265,13 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
               >
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
-                    Shares
+                    {isMutualFund ? 'Units' : 'Shares'}
                   </label>
                   <input
                     type="number"
-                    step="any"
-                    min="0.0001"
+                    step={isMutualFund ? 'any' : '1'}
+                    min={isMutualFund ? '0.0001' : '1'}
+                    inputMode={isMutualFund ? 'decimal' : 'numeric'}
                     value={sharesInput}
                     onChange={(e) => setSharesInput(e.target.value)}
                     className="w-28 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
@@ -265,7 +280,7 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
                 </div>
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
-                    Avg Cost ({q.currency})
+                    {isMutualFund ? `Avg NAV (${q.currency})` : `Avg Cost (${q.currency})`}
                   </label>
                   <input
                     type="number"
@@ -328,44 +343,56 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
 
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4 tabular-nums text-sm">
               <StatCell
-                label="Previous Close"
+                label={isMutualFund ? 'Previous NAV' : 'Previous Close'}
                 value={formatPrice(q.previousClose, q.currency, isIndex)}
               />
-              <StatCell label="Open" value={formatPrice(q.open, q.currency, isIndex)} />
               <StatCell
-                label="Day Range"
-                value={`${formatPrice(q.dayLow, q.currency, isIndex)} - ${formatPrice(
-                  q.dayHigh,
-                  q.currency,
-                  isIndex
-                )}`}
+                label={isMutualFund ? 'Latest NAV' : 'Open'}
+                value={formatPrice(isMutualFund ? q.price : q.open, q.currency, isIndex)}
               />
-              <StatCell
-                label="Market Cap"
-                value={formatCompactNumber(q.marketCap, q.currency)}
-              />
-              <StatCell
-                label="Volume"
-                value={q.volume ? formatCompactNumber(q.volume) : '—'}
-              />
-              <StatCell
-                label="Avg Volume"
-                value={q.avgVolume ? formatCompactNumber(q.avgVolume) : '—'}
-              />
-              <StatCell
-                label="P/E Ratio"
-                value={q.peRatio !== null ? q.peRatio.toFixed(2) : '—'}
-              />
-              <StatCell
-                label="EPS (TTM)"
-                value={q.eps !== null ? formatPrice(q.eps, q.currency) : '—'}
-              />
-              <StatCell
-                label="Dividend Yield"
-                value={q.dividendYield !== null ? `${q.dividendYield.toFixed(2)}%` : '—'}
-              />
-              <StatCell label="Beta (5Y)" value={q.beta !== null ? q.beta.toFixed(2) : '—'} />
-              <StatCell label="Primary Exchange" value={q.exchange} />
+              {isMutualFund ? (
+                <>
+                  <StatCell label="AMC / Fund House" value={q.industry} />
+                  <StatCell label="Scheme Category" value={q.sector} />
+                </>
+              ) : (
+                <>
+                  <StatCell
+                    label="Day Range"
+                    value={`${formatPrice(q.dayLow, q.currency, isIndex)} - ${formatPrice(
+                      q.dayHigh,
+                      q.currency,
+                      isIndex
+                    )}`}
+                  />
+                  <StatCell
+                    label="Market Cap"
+                    value={formatCompactNumber(q.marketCap, q.currency)}
+                  />
+                  <StatCell
+                    label="Volume"
+                    value={q.volume ? formatCompactNumber(q.volume) : '—'}
+                  />
+                  <StatCell
+                    label="Avg Volume"
+                    value={q.avgVolume ? formatCompactNumber(q.avgVolume) : '—'}
+                  />
+                  <StatCell
+                    label="P/E Ratio"
+                    value={q.peRatio !== null ? q.peRatio.toFixed(2) : '—'}
+                  />
+                  <StatCell
+                    label="EPS (TTM)"
+                    value={q.eps !== null ? formatPrice(q.eps, q.currency) : '—'}
+                  />
+                  <StatCell
+                    label="Dividend Yield"
+                    value={q.dividendYield !== null ? `${q.dividendYield.toFixed(2)}%` : '—'}
+                  />
+                  <StatCell label="Beta (5Y)" value={q.beta !== null ? q.beta.toFixed(2) : '—'} />
+                </>
+              )}
+              <StatCell label={isMutualFund ? 'Registry' : 'Primary Exchange'} value={q.exchange} />
               <StatCell label="Currency" value={q.currency} />
             </div>
           </section>
@@ -421,15 +448,21 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
 
             <dl className="mt-4 divide-y divide-[var(--border-hairline)] text-xs">
               <div className="flex justify-between py-2">
-                <dt className="text-[var(--text-secondary)]">CEO / Lead</dt>
+                <dt className="text-[var(--text-secondary)]">
+                  {isMutualFund ? 'Scheme Type' : 'CEO / Lead'}
+                </dt>
                 <dd className="font-medium text-[var(--text-primary)] text-right">{q.ceo}</dd>
               </div>
               <div className="flex justify-between py-2">
-                <dt className="text-[var(--text-secondary)]">Sector</dt>
+                <dt className="text-[var(--text-secondary)]">
+                  {isMutualFund ? 'Category' : 'Sector'}
+                </dt>
                 <dd className="font-medium text-[var(--text-primary)] text-right">{q.sector}</dd>
               </div>
               <div className="flex justify-between py-2">
-                <dt className="text-[var(--text-secondary)]">Industry</dt>
+                <dt className="text-[var(--text-secondary)]">
+                  {isMutualFund ? 'Fund House' : 'Industry'}
+                </dt>
                 <dd className="font-medium text-[var(--text-primary)] text-right">{q.industry}</dd>
               </div>
               <div className="flex justify-between py-2">
@@ -439,7 +472,9 @@ export function StockDetailClient({ initialDetail }: StockDetailClientProps) {
                 </dd>
               </div>
               <div className="flex justify-between py-2">
-                <dt className="text-[var(--text-secondary)]">Founded</dt>
+                <dt className="text-[var(--text-secondary)]">
+                  {isMutualFund ? 'NAV Updated' : 'Founded'}
+                </dt>
                 <dd className="font-medium text-[var(--text-primary)] text-right">{q.founded}</dd>
               </div>
               {q.employees !== null && (

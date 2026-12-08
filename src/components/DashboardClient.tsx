@@ -15,7 +15,7 @@ import { StockChart } from './StockChart';
 import { MoversSection } from './MoversSection';
 import { NewsSection } from './NewsSection';
 import { WatchlistCard } from './WatchlistCard';
-import { PortfolioCard } from './PortfolioCard';
+import { MfPortfolioCard, PortfolioCard, TotalPortfolioCard } from './PortfolioCard';
 import { PriceBadge } from './PriceBadge';
 import { formatCompactNumber, formatPrice, formatSignedChange } from '@/lib/format';
 
@@ -39,7 +39,7 @@ export function DashboardClient({
   initialOverview,
   initialSpotlight,
 }: DashboardClientProps) {
-  const { allWatchlistSymbols, portfolio, autoRefresh, isInWatchlist, toggleWatchlist } =
+  const { allWatchlistSymbols, portfolio, mfPortfolio, autoRefresh, isInWatchlist, toggleWatchlist } =
     useFinance();
 
   const [overview, setOverview] = useState<MarketOverviewResponse>(initialOverview);
@@ -57,6 +57,7 @@ export function DashboardClient({
       ...overview.gainers,
       ...overview.losers,
       ...overview.etfs,
+      ...(overview.mutualFunds ?? []),
     ]) {
       map[q.symbol] = q;
     }
@@ -65,7 +66,11 @@ export function DashboardClient({
   }, [overview, spotlight, extraQuotes]);
 
   const fetchExtraSymbols = useCallback(async () => {
-    const needed = new Set<string>([...allWatchlistSymbols, ...portfolio.map((p) => p.symbol)]);
+    const needed = new Set<string>([
+      ...allWatchlistSymbols,
+      ...portfolio.map((p) => p.symbol),
+      ...mfPortfolio.map((m) => m.symbol),
+    ]);
     const list = Array.from(needed);
     if (list.length === 0) return;
     try {
@@ -82,7 +87,7 @@ export function DashboardClient({
     } catch {
       // Ignore transient refresh failure
     }
-  }, [allWatchlistSymbols, portfolio]);
+  }, [allWatchlistSymbols, portfolio, mfPortfolio]);
 
   const fetchOverview = useCallback(async () => {
     try {
@@ -297,6 +302,7 @@ export function DashboardClient({
             gainers={overview.gainers}
             losers={overview.losers}
             etfs={overview.etfs}
+            mutualFunds={overview.mutualFunds ?? []}
           />
 
           {/* Financial News */}
@@ -307,6 +313,8 @@ export function DashboardClient({
         <aside className="space-y-5 lg:col-span-4">
           <WatchlistCard quotesBySymbol={quotesBySymbol} onRefreshNeeded={fetchExtraSymbols} />
           <PortfolioCard quotesBySymbol={quotesBySymbol} onRefreshNeeded={fetchExtraSymbols} />
+          <MfPortfolioCard quotesBySymbol={quotesBySymbol} onRefreshNeeded={fetchExtraSymbols} />
+          <TotalPortfolioCard quotesBySymbol={quotesBySymbol} />
         </aside>
       </div>
     </div>

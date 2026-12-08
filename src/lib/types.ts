@@ -2,7 +2,7 @@ export type Timeframe = '1D' | '5D' | '1M' | '6M' | 'YTD' | '1Y' | '5Y' | 'MAX';
 
 export type MarketRegion = 'India' | 'US' | 'Europe' | 'Asia' | 'Currencies' | 'Crypto' | 'Futures';
 
-export type DataSource = 'live-finnhub' | 'live-alphavantage' | 'live-yahoo';
+export type DataSource = 'live-finnhub' | 'live-alphavantage' | 'live-yahoo' | 'live-amfi';
 
 export interface ChartPoint {
   timestamp: number;
@@ -19,7 +19,7 @@ export interface QuoteSummary {
   name: string;
   exchange: string;
   currency: string;
-  assetType: 'stock' | 'index' | 'etf' | 'crypto' | 'currency' | 'commodity';
+  assetType: 'stock' | 'index' | 'etf' | 'mutualfund' | 'crypto' | 'currency' | 'commodity';
   price: number;
   previousClose: number;
   change: number;
@@ -84,6 +84,7 @@ export interface MarketOverviewResponse {
   gainers: QuoteSummary[];
   losers: QuoteSummary[];
   etfs: QuoteSummary[];
+  mutualFunds: QuoteSummary[];
   featuredQuotes: QuoteSummary[];
   news: NewsItem[];
   source: DataSource;
@@ -113,6 +114,14 @@ export interface PortfolioHolding {
   symbol: string;
   shares: number;
   avgCost: number;
+  addedAt: string;
+}
+
+export interface MfHolding {
+  id: string;
+  symbol: string;
+  units: number;
+  avgNav: number;
   addedAt: string;
 }
 

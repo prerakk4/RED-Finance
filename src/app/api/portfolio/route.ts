@@ -15,8 +15,16 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   const body = (await request.json()) as { holding?: PortfolioHolding };
-  if (!body.holding?.id || !body.holding?.symbol) {
-    return NextResponse.json({ error: 'Invalid holding payload' }, { status: 400 });
+  if (
+    !body.holding?.id ||
+    !body.holding?.symbol ||
+    !Number.isInteger(Number(body.holding.shares)) ||
+    Number(body.holding.shares) <= 0
+  ) {
+    return NextResponse.json(
+      { error: 'Invalid holding payload (shares must be a positive integer)' },
+      { status: 400 }
+    );
   }
   const ok = await saveHoldingToSupabase(body.holding);
   return NextResponse.json({ ok, backend: ok ? 'supabase' : 'uninitialized' });

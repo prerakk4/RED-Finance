@@ -1,5 +1,12 @@
 import { fetchLiveMarketNews, getMarketState } from './market-helpers';
 import { SEED_ASSETS, SEED_MAP } from './market-universe';
+import {
+  extractMfSchemeCode,
+  fetchMutualFundDetail,
+  formatMfSymbol,
+  POPULAR_MUTUAL_FUNDS,
+  searchMutualFunds,
+} from './mutual-funds';
 import { NSE_CATALOG, NSE_MAP, resolveNseSymbol } from './nse-catalog';
 import type {
   ChartPoint,
@@ -350,6 +357,20 @@ export async function getQuote(
   rawSymbol: string,
   allowAlphaVantage = false
 ): Promise<QuoteSummary | null> {
+  const mfCode = extractMfSchemeCode(rawSymbol);
+  if (mfCode) {
+    const mfSymbol = formatMfSymbol(mfCode);
+    const cacheKey = `quote:${mfSymbol}`;
+    const cached = getCached<QuoteSummary>(cacheKey);
+    if (cached) return cached;
+
+    const mfRes = await fetchMutualFundDetail(mfCode, '1D');
+    if (mfRes) {
+      return setCached(cacheKey, mfRes.quote, QUOTE_TTL_MS);
+    }
+    return null;
+  }
+
   const symbol = resolveNseSymbol(rawSymbol);
   const cacheKey = `quote:${symbol}`;
   const cached = getCached<QuoteSummary>(cacheKey);
@@ -379,20 +400,29 @@ export async function getStockDetail(
   rawSymbol: string,
   timeframe: Timeframe = '1D'
 ): Promise<StockDetailResponse | null> {
-  const symbol = resolveNseSymbol(rawSymbol);
+  const mfCode = extractMfSchemeCode(rawSymbol);
+  const symbol = mfCode ? formatMfSymbol(mfCode) : resolveNseSymbol(rawSymbol);
   const cacheKey = `detail:${symbol}:${timeframe}`;
   const cached = getCached<StockDetailResponse>(cacheKey);
   if (cached) return cached;
 
-  const yahoo = await fetchYahooChart(symbol, timeframe);
   let quote: QuoteSummary | null = null;
   let chart: ChartPoint[] = [];
 
-  if (yahoo) {
-    quote = buildLiveQuoteObject(symbol, yahoo.quotePatch);
-    chart = yahoo.chart;
+  if (mfCode) {
+    const mfRes = await fetchMutualFundDetail(mfCode, timeframe);
+    if (mfRes) {
+      quote = mfRes.quote;
+      chart = mfRes.chart;
+    }
   } else {
-    quote = await getQuote(symbol, true);
+    const yahoo = await fetchYahooChart(symbol, timeframe);
+    if (yahoo) {
+      quote = buildLiveQuoteObject(symbol, yahoo.quotePatch);
+      chart = yahoo.chart;
+    } else {
+      quote = await getQuote(symbol, true);
+    }
   }
 
   if (!quote) return null;
@@ -439,7 +469,7 @@ export async function getMarketOverview(): Promise<MarketOverviewResponse> {
     'LIQUIDBEES.NS',
   ];
 
-  const [indexResults, stockResults, etfResults, news] = await Promise.all([
+  const [indexResults, stockResults, etfResults, mfResults, news] = await Promise.all([
     Promise.all(
       indexSeeds.map(async (seed) => {
         const yahoo = await fetchYahooChart(seed.symbol, '1D');
@@ -465,12 +495,14 @@ export async function getMarketOverview(): Promise<MarketOverviewResponse> {
     ),
     Promise.all(stockSeeds.map((s) => getQuote(s.symbol, false))),
     Promise.all(popularEtfSymbols.map((sym) => getQuote(sym, false))),
+    Promise.all(POPULAR_MUTUAL_FUNDS.map((f) => getQuote(f.symbol, false))),
     fetchLiveMarketNews(),
   ]);
 
   const indices = indexResults.filter((i): i is MarketIndexItem => i !== null);
   const stockQuotes = stockResults.filter((q): q is QuoteSummary => q !== null);
   const etfs = etfResults.filter((q): q is QuoteSummary => q !== null);
+  const mutualFunds = mfResults.filter((q): q is QuoteSummary => q !== null);
 
   const equitiesOnly = stockQuotes.filter((q) => q.assetType === 'stock');
   const mostActive = [...equitiesOnly].sort((a, b) => b.volume - a.volume).slice(0, 6);
@@ -505,6 +537,7 @@ export async function getMarketOverview(): Promise<MarketOverviewResponse> {
       gainers,
       losers,
       etfs,
+      mutualFunds,
       featuredQuotes,
       news,
       source,
@@ -518,13 +551,17 @@ export async function getMarketOverview(): Promise<MarketOverviewResponse> {
 export async function searchSymbols(query: string): Promise<SearchResultItem[]> {
   const q = query.trim().toLowerCase();
   if (!q) {
-    return SEED_ASSETS.slice(0, 10).map((a) => ({
+    const baseItems: SearchResultItem[] = SEED_ASSETS.slice(0, 7).map((a) => ({
       symbol: a.symbol,
       name: a.name,
       exchange: a.exchange,
       assetType: a.assetType,
     }));
+    const mfItems = await searchMutualFunds('', 4);
+    return [...baseItems, ...mfItems];
   }
+
+  const mfPromise = q.length >= 2 ? searchMutualFunds(query, 8) : Promise.resolve([]);
 
   const scored: Array<{ score: number; item: SearchResultItem }> = [];
   const seen = new Set<string>();
@@ -584,15 +621,31 @@ export async function searchSymbols(query: string): Promise<SearchResultItem[]> 
   }
 
   scored.sort((a, b) => b.score - a.score || a.item.symbol.localeCompare(b.item.symbol));
-  const results = scored.slice(0, 20).map((s) => s.item);
+  const equityResults = scored.slice(0, 14).map((s) => s.item);
+  const mfResults = await mfPromise;
+  const results = [...equityResults];
 
-  const resolvedUpper = resolveNseSymbol(query);
+  for (const mf of mfResults) {
+    if (!seen.has(mf.symbol)) {
+      seen.add(mf.symbol);
+      results.push(mf);
+    }
+  }
+
+  const mfCode = extractMfSchemeCode(query);
+  const resolvedUpper = mfCode ? formatMfSymbol(mfCode) : resolveNseSymbol(query);
   if (/^[A-Z0-9.\-^=]{1,14}$/.test(resolvedUpper) && !seen.has(resolvedUpper)) {
     results.push({
       symbol: resolvedUpper,
       name: `Look up live quote for "${resolvedUpper}"`,
-      exchange: resolvedUpper.endsWith('.NS') ? 'NSE' : resolvedUpper.endsWith('.BO') ? 'BSE' : 'MARKET',
-      assetType: 'stock',
+      exchange: mfCode
+        ? 'AMFI'
+        : resolvedUpper.endsWith('.NS')
+        ? 'NSE'
+        : resolvedUpper.endsWith('.BO')
+        ? 'BSE'
+        : 'MARKET',
+      assetType: mfCode ? 'mutualfund' : 'stock',
     });
   }
 

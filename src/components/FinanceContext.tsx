@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_PORTFOLIO, DEFAULT_WATCHLISTS } from '@/lib/market-universe';
-import type { NamedWatchlist, PortfolioHolding } from '@/lib/types';
+import type { MfHolding, NamedWatchlist, PortfolioHolding } from '@/lib/types';
 
 export type StorageBackend = 'loading' | 'supabase' | 'local';
 
@@ -22,6 +22,9 @@ interface FinanceContextValue {
   portfolio: PortfolioHolding[];
   addHolding: (symbol: string, shares: number, avgCost: number) => void;
   removeHolding: (id: string) => void;
+  mfPortfolio: MfHolding[];
+  addMfHolding: (symbol: string, units: number, avgNav: number) => void;
+  removeMfHolding: (id: string) => void;
   autoRefresh: boolean;
   setAutoRefresh: (value: boolean) => void;
   darkMode: boolean;
@@ -35,6 +38,7 @@ const FinanceContext = createContext<FinanceContextValue | null>(null);
 const WATCHLISTS_KEY = 'red_finance_watchlists_v2';
 const ACTIVE_WATCHLIST_KEY = 'red_finance_active_wl_v2';
 const PORTFOLIO_KEY = 'red_finance_portfolio_v1';
+const MF_PORTFOLIO_KEY = 'red_finance_mf_portfolio_v1';
 const THEME_KEY = 'agy_finance_theme_v1';
 
 function syncWatchlistToServer(watchlist: NamedWatchlist, sortOrder?: number) {
@@ -45,8 +49,8 @@ function syncWatchlistToServer(watchlist: NamedWatchlist, sortOrder?: number) {
   }).catch(() => {});
 }
 
-function syncHoldingToServer(holding: PortfolioHolding) {
-  fetch('/api/portfolio', {
+function syncHoldingToEndpoint(endpoint: string, holding: PortfolioHolding | MfHolding) {
+  fetch(endpoint, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ holding }),
@@ -57,6 +61,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [watchlists, setWatchlists] = useState<NamedWatchlist[]>(DEFAULT_WATCHLISTS);
   const [activeWatchlistId, setActiveWatchlistIdState] = useState<string>(DEFAULT_WATCHLISTS[0].id);
   const [portfolio, setPortfolio] = useState<PortfolioHolding[]>(DEFAULT_PORTFOLIO);
+  const [mfPortfolio, setMfPortfolio] = useState<MfHolding[]>([]);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
   const [storageBackend, setStorageBackend] = useState<StorageBackend>('loading');
@@ -85,6 +90,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const parsed = JSON.parse(savedPf) as PortfolioHolding[];
         if (Array.isArray(parsed)) setPortfolio(parsed);
       }
+      const savedMfPf = localStorage.getItem(MF_PORTFOLIO_KEY);
+      if (savedMfPf) {
+        const parsed = JSON.parse(savedMfPf) as MfHolding[];
+        if (Array.isArray(parsed)) setMfPortfolio(parsed);
+      }
       const savedTheme = localStorage.getItem(THEME_KEY);
       if (savedTheme === 'dark') {
         setDarkMode(true);
@@ -97,9 +107,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     // Hydrate from Supabase if tables exist
     (async () => {
       try {
-        const [wlRes, pfRes] = await Promise.all([
+        const [wlRes, pfRes, mfRes] = await Promise.all([
           fetch('/api/watchlists'),
           fetch('/api/portfolio'),
+          fetch('/api/mf-portfolio'),
         ]);
         if (!active) return;
 
@@ -125,6 +136,16 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           if (pfData.backend === 'supabase' && Array.isArray(pfData.holdings)) {
             usedSupabase = true;
             setPortfolio(pfData.holdings);
+          }
+        }
+        if (mfRes.ok) {
+          const mfData = (await mfRes.json()) as {
+            backend: 'supabase' | 'uninitialized';
+            holdings: MfHolding[];
+          };
+          if (mfData.backend === 'supabase' && Array.isArray(mfData.holdings)) {
+            usedSupabase = true;
+            setMfPortfolio(mfData.holdings);
           }
         }
         setStorageBackend(usedSupabase ? 'supabase' : 'local');
@@ -154,10 +175,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     if (!hydrated) return;
     try {
       localStorage.setItem(PORTFOLIO_KEY, JSON.stringify(portfolio));
+      localStorage.setItem(MF_PORTFOLIO_KEY, JSON.stringify(mfPortfolio));
     } catch {
       // Ignore
     }
-  }, [portfolio, hydrated]);
+  }, [portfolio, mfPortfolio, hydrated]);
 
   const setActiveWatchlistId = useCallback((id: string) => {
     setActiveWatchlistIdState(id);
@@ -284,7 +306,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   const addHolding = useCallback((symbol: string, shares: number, avgCost: number) => {
     const upper = symbol.toUpperCase().trim();
-    if (!upper || shares <= 0 || avgCost <= 0) return;
+    if (!upper || !Number.isInteger(shares) || shares <= 0 || avgCost <= 0) return;
     setPortfolio((prev) => {
       const existing = prev.find((h) => h.symbol === upper);
       if (existing) {
@@ -293,10 +315,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           (existing.shares * existing.avgCost + shares * avgCost) / totalShares;
         const updated: PortfolioHolding = {
           ...existing,
-          shares: Number(totalShares.toFixed(4)),
+          shares: Math.round(totalShares),
           avgCost: Number(blendedCost.toFixed(2)),
         };
-        syncHoldingToServer(updated);
+        syncHoldingToEndpoint('/api/portfolio', updated);
         return prev.map((h) => (h.id === existing.id ? updated : h));
       }
       const created: PortfolioHolding = {
@@ -306,7 +328,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         avgCost,
         addedAt: new Date().toISOString(),
       };
-      syncHoldingToServer(created);
+      syncHoldingToEndpoint('/api/portfolio', created);
       return [created, ...prev];
     });
   }, []);
@@ -314,6 +336,40 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const removeHolding = useCallback((id: string) => {
     setPortfolio((prev) => prev.filter((h) => h.id !== id));
     fetch(`/api/portfolio?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+  }, []);
+
+  const addMfHolding = useCallback((symbol: string, units: number, avgNav: number) => {
+    const upper = symbol.toUpperCase().trim();
+    if (!upper || units <= 0 || avgNav <= 0) return;
+    setMfPortfolio((prev) => {
+      const existing = prev.find((h) => h.symbol === upper);
+      if (existing) {
+        const totalUnits = existing.units + units;
+        const blendedNav =
+          (existing.units * existing.avgNav + units * avgNav) / totalUnits;
+        const updated: MfHolding = {
+          ...existing,
+          units: Number(totalUnits.toFixed(4)),
+          avgNav: Number(blendedNav.toFixed(4)),
+        };
+        syncHoldingToEndpoint('/api/mf-portfolio', updated);
+        return prev.map((h) => (h.id === existing.id ? updated : h));
+      }
+      const created: MfHolding = {
+        id: `mf-lot-${Date.now()}`,
+        symbol: upper,
+        units,
+        avgNav,
+        addedAt: new Date().toISOString(),
+      };
+      syncHoldingToEndpoint('/api/mf-portfolio', created);
+      return [created, ...prev];
+    });
+  }, []);
+
+  const removeMfHolding = useCallback((id: string) => {
+    setMfPortfolio((prev) => prev.filter((h) => h.id !== id));
+    fetch(`/api/mf-portfolio?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
   }, []);
 
   return (
@@ -334,6 +390,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         portfolio,
         addHolding,
         removeHolding,
+        mfPortfolio,
+        addMfHolding,
+        removeMfHolding,
         autoRefresh,
         setAutoRefresh,
         darkMode,

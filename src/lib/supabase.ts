@@ -1,5 +1,5 @@
 import { DEFAULT_PORTFOLIO, DEFAULT_WATCHLISTS } from './market-universe';
-import type { NamedWatchlist, PortfolioHolding } from './types';
+import type { MfHolding, NamedWatchlist, PortfolioHolding } from './types';
 
 function getSupabaseConfig(): { url: string; key: string } | null {
   const url = process.env.SUPABASE_URL?.trim().replace(/\/$/, '');
@@ -56,6 +56,14 @@ interface DbHoldingRow {
   symbol: string;
   shares: number | string;
   avg_cost: number | string;
+  added_at: string;
+}
+
+interface DbMfHoldingRow {
+  id: string;
+  symbol: string;
+  units: number | string;
+  avg_nav: number | string;
   added_at: string;
 }
 
@@ -127,45 +135,104 @@ export async function deleteWatchlistFromSupabase(id: string): Promise<boolean> 
   return res.ok;
 }
 
+const STOCK_PORTFOLIO_TABLES = ['stock_portfolio_holdings', 'portfolio_holdings'] as const;
+
 export async function loadPortfolioFromSupabase(): Promise<{
   backend: 'supabase' | 'uninitialized';
   holdings: PortfolioHolding[];
 }> {
-  const res = await supabaseFetch('portfolio_holdings?select=*&order=added_at.desc');
-  if (!res.ok || !Array.isArray(res.data)) {
-    return { backend: 'uninitialized', holdings: DEFAULT_PORTFOLIO };
+  for (const table of STOCK_PORTFOLIO_TABLES) {
+    const res = await supabaseFetch(`${table}?select=*&order=added_at.desc`);
+    if (res.ok && Array.isArray(res.data)) {
+      const rows = res.data as DbHoldingRow[];
+      return {
+        backend: 'supabase',
+        holdings: rows.map((r) => ({
+          id: r.id,
+          symbol: r.symbol,
+          shares: Number(r.shares),
+          avgCost: Number(r.avg_cost),
+          addedAt: r.added_at,
+        })),
+      };
+    }
+    if (res.status !== 404) break;
   }
 
-  const rows = res.data as DbHoldingRow[];
+  return { backend: 'uninitialized', holdings: DEFAULT_PORTFOLIO };
+}
+
+export async function saveHoldingToSupabase(holding: PortfolioHolding): Promise<boolean> {
+  const payload = JSON.stringify({
+    id: holding.id,
+    symbol: holding.symbol,
+    shares: holding.shares,
+    avg_cost: holding.avgCost,
+    added_at: holding.addedAt,
+  });
+
+  for (const table of STOCK_PORTFOLIO_TABLES) {
+    const res = await supabaseFetch(`${table}?on_conflict=id`, {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: payload,
+    });
+    if (res.ok) return true;
+    if (res.status !== 404) return false;
+  }
+  return false;
+}
+
+export async function deleteHoldingFromSupabase(id: string): Promise<boolean> {
+  for (const table of STOCK_PORTFOLIO_TABLES) {
+    const res = await supabaseFetch(`${table}?id=eq.${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    if (res.ok) return true;
+    if (res.status !== 404) return false;
+  }
+  return false;
+}
+
+export async function loadMfPortfolioFromSupabase(): Promise<{
+  backend: 'supabase' | 'uninitialized';
+  holdings: MfHolding[];
+}> {
+  const res = await supabaseFetch('mf_portfolio_holdings?select=*&order=added_at.desc');
+  if (!res.ok || !Array.isArray(res.data)) {
+    return { backend: 'uninitialized', holdings: [] };
+  }
+
+  const rows = res.data as DbMfHoldingRow[];
   return {
     backend: 'supabase',
     holdings: rows.map((r) => ({
       id: r.id,
       symbol: r.symbol,
-      shares: Number(r.shares),
-      avgCost: Number(r.avg_cost),
+      units: Number(r.units),
+      avgNav: Number(r.avg_nav),
       addedAt: r.added_at,
     })),
   };
 }
 
-export async function saveHoldingToSupabase(holding: PortfolioHolding): Promise<boolean> {
-  const res = await supabaseFetch('portfolio_holdings?on_conflict=id', {
+export async function saveMfHoldingToSupabase(holding: MfHolding): Promise<boolean> {
+  const res = await supabaseFetch('mf_portfolio_holdings?on_conflict=id', {
     method: 'POST',
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({
       id: holding.id,
       symbol: holding.symbol,
-      shares: holding.shares,
-      avg_cost: holding.avgCost,
+      units: holding.units,
+      avg_nav: holding.avgNav,
       added_at: holding.addedAt,
     }),
   });
   return res.ok;
 }
 
-export async function deleteHoldingFromSupabase(id: string): Promise<boolean> {
-  const res = await supabaseFetch(`portfolio_holdings?id=eq.${encodeURIComponent(id)}`, {
+export async function deleteMfHoldingFromSupabase(id: string): Promise<boolean> {
+  const res = await supabaseFetch(`mf_portfolio_holdings?id=eq.${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
   return res.ok;

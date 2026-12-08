@@ -6,6 +6,7 @@ import { Database, FolderPlus, Plus, Star, Trash2, X } from 'lucide-react';
 import { useFinance } from './FinanceContext';
 import type { QuoteSummary } from '@/lib/types';
 import { formatPrice, formatSignedChange } from '@/lib/format';
+import { resolveInputSymbol } from '@/lib/symbol-search';
 import { PriceBadge } from './PriceBadge';
 
 interface WatchlistCardProps {
@@ -31,22 +32,9 @@ export function WatchlistCard({ quotesBySymbol, onRefreshNeeded }: WatchlistCard
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    let cleaned = newTicker.trim().toUpperCase();
+    if (!newTicker.trim()) return;
+    const cleaned = await resolveInputSymbol(newTicker);
     if (!cleaned) return;
-    if (!cleaned.includes('.') && !cleaned.startsWith('^') && !cleaned.includes('=')) {
-      try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(cleaned)}`);
-        if (res.ok) {
-          const data = (await res.json()) as { results?: Array<{ symbol: string }> };
-          const exact = data.results?.find(
-            (r) => r.symbol === cleaned || r.symbol === `${cleaned}.NS`
-          );
-          if (exact) cleaned = exact.symbol;
-        }
-      } catch {
-        // Fallback to raw ticker
-      }
-    }
     addToWatchlist(cleaned);
     setNewTicker('');
     onRefreshNeeded?.();
@@ -155,7 +143,7 @@ export function WatchlistCard({ quotesBySymbol, onRefreshNeeded }: WatchlistCard
           type="text"
           value={newTicker}
           onChange={(e) => setNewTicker(e.target.value)}
-          placeholder={`Add to ${activeWatchlist.name} (e.g. WIPRO.NS)`}
+          placeholder={`Add ticker or MF (e.g. WIPRO.NS, MF-122639)`}
           className="min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-blue)] focus:bg-[var(--bg-surface)] focus:outline-none"
         />
         <button

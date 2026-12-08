@@ -7,6 +7,7 @@ import {
   Activity,
   Briefcase,
   Moon,
+  PieChart,
   Radio,
   RefreshCw,
   Search,
@@ -132,11 +133,18 @@ export function TopNavbar() {
               Markets
             </Link>
             <Link
-              href="/#portfolio"
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              href="/#stock-portfolio"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
             >
               <Briefcase className="h-4 w-4" />
-              Portfolio
+              Stock Portfolio
+            </Link>
+            <Link
+              href="/#mf-portfolio"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            >
+              <PieChart className="h-4 w-4" />
+              MF Portfolio
             </Link>
           </nav>
         </div>
@@ -155,7 +163,7 @@ export function TopNavbar() {
                 setOpen(true);
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Search all 3,010+ NSE stocks, ETFs & global indices (Press /)"
+              placeholder="Search 3,010+ NSE stocks, ETFs, Mutual Funds & indices (Press /)"
               aria-label="Search stocks and symbols"
               className="w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] py-2 pl-10 pr-9 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-blue)] focus:bg-[var(--bg-surface)] focus:outline-none focus:ring-2 focus:ring-[#1a73e8]/20 transition-all"
             />
@@ -198,7 +206,10 @@ export function TopNavbar() {
                         {item.name}
                       </div>
                       <div className="text-xs text-[var(--text-secondary)]">
-                        {item.exchange} · {item.assetType.toUpperCase()}
+                        {item.exchange} ·{' '}
+                        {item.assetType === 'mutualfund'
+                          ? 'MUTUAL FUND'
+                          : item.assetType.toUpperCase()}
                       </div>
                     </div>
                   </div>
@@ -226,8 +237,38 @@ export function TopNavbar() {
           )}
         </div>
 
-        {/* Right: Live Indicator, Auto Refresh, Theme */}
+        {/* Right: Economic Times Link, Live Indicator, Auto Refresh, Theme */}
         <div className="order-2 md:order-3 flex items-center gap-2">
+          <a
+            href="https://economictimes.indiatimes.com/default_prime.cms"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="The Economic Times"
+            aria-label="Open The Economic Times"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[#c4161c]/50 hover:bg-[#fce8e6]/40 dark:hover:bg-[#c4161c]/15 transition-colors"
+          >
+            <svg
+              viewBox="0 0 28 20"
+              className="h-4 w-6 shrink-0"
+              aria-hidden="true"
+            >
+              <rect width="28" height="20" rx="4" fill="#c4161c" />
+              <text
+                x="14"
+                y="14.5"
+                textAnchor="middle"
+                fill="#ffffff"
+                fontFamily="Georgia, 'Times New Roman', serif"
+                fontWeight="700"
+                fontSize="12"
+                letterSpacing="-0.5"
+              >
+                ET
+              </text>
+            </svg>
+            <span className="hidden xl:inline">Economic Times</span>
+          </a>
+
           <span
             title="Live market quotes enabled"
             className="inline-flex items-center gap-1.5 rounded-full border border-[var(--gain-text)]/30 bg-[var(--gain-bg)] px-3 py-1.5 text-xs font-medium text-[var(--gain-text)]"

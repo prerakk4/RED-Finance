@@ -1,4 +1,4 @@
-import type { MarketRegion, NamedWatchlist, QuoteSummary } from './types';
+import type { MarketRegion, NamedWatchlist, PortfolioHolding, QuoteSummary } from './types';
 
 export interface SeedAsset {
   symbol: string;
@@ -1643,9 +1643,4 @@ export const DEFAULT_WATCHLISTS: NamedWatchlist[] = [
 
 export const DEFAULT_WATCHLIST = DEFAULT_WATCHLISTS[0].symbols;
 
-export const DEFAULT_PORTFOLIO = [
-  { id: 'lot-in-1', symbol: 'RELIANCE.NS', shares: 25, avgCost: 1245.0, addedAt: '2025-05-14T09:30:00Z' },
-  { id: 'lot-in-2', symbol: 'TCS.NS', shares: 10, avgCost: 4080.0, addedAt: '2025-07-02T10:15:00Z' },
-  { id: 'lot-in-3', symbol: 'HDFCBANK.NS', shares: 30, avgCost: 1690.5, addedAt: '2025-08-21T11:20:00Z' },
-  { id: 'lot-in-4', symbol: 'INFY.NS', shares: 22, avgCost: 1740.0, addedAt: '2025-10-10T14:00:00Z' },
-];
+export const DEFAULT_PORTFOLIO: PortfolioHolding[] = [];
