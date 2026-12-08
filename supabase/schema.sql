@@ -23,6 +23,9 @@ create table if not exists public.portfolio_holdings (
 alter table public.watchlists enable row level security;
 alter table public.portfolio_holdings enable row level security;
 
+grant all on table public.watchlists to service_role;
+grant all on table public.portfolio_holdings to service_role;
+
 -- Seed initial named watchlists
 insert into public.watchlists (id, name, description, symbols, sort_order)
 values
